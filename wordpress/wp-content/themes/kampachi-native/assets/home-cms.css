@@ -208,6 +208,10 @@ body #outlets .outlets-grid--carousel::-webkit-scrollbar {
     margin-block-start: 0;
 }
 
+.kc-home-side-carousel > [data-kc-carousel-track] {
+    touch-action: pan-y pinch-zoom;
+}
+
 @media (min-width: 761px) {
     .home-feature-carousel-shell > .kc-home-side-carousel,
     .kc-home-side-carousel:has(> :is(.kc-home-post-controls, .outlets-carousel-controls):not([hidden])) {
@@ -246,5 +250,33 @@ body #outlets .outlets-grid--carousel::-webkit-scrollbar {
 
     .home-feature-carousel-shell .home-sake-layout {
         gap: 0;
+    }
+
+    .home-signature-section .home-section-heading {
+        margin-block-end: 24px;
+    }
+
+    .signature-dish-slide {
+        display: block;
+        min-block-size: 0;
+        background: #000;
+    }
+
+    .signature-dish-slide > img {
+        position: static;
+        block-size: auto;
+        aspect-ratio: 4 / 3;
+    }
+
+    .signature-dish-slide::after {
+        content: none;
+    }
+
+    .signature-dish-overlay {
+        padding: 12px 18px;
+    }
+
+    .signature-dish-description {
+        padding-block-end: 8px;
     }
 }

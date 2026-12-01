@@ -166,11 +166,30 @@
         let start = 0;
         let visible = 0;
         let slideAnimation;
+        let swipeStart = null;
+        let autoplayTimer;
 
         const controls = document.createElement('div');
         controls.className = 'kc-home-post-controls';
         controls.setAttribute('role', 'group');
         controls.setAttribute('aria-label', label + ' navigation');
+
+        function move(direction) {
+            if (visible >= total) return;
+
+            start = (start + direction + total) % total;
+            renderView();
+            restartAutoplay();
+
+            if (carousel.hasAttribute('data-kc-carousel-slide') && !reducedMotion.matches && track.animate) {
+                slideAnimation?.cancel();
+                slideAnimation = track.animate(
+                    [{ transform: `translateX(${direction * 20}px)`, opacity: 0.78 },
+                        { transform: 'translateX(0)', opacity: 1 }],
+                    { duration: 220, easing: 'ease-out' }
+                );
+            }
+        }
 
         function arrow(direction, caption, glyph) {
             const button = document.createElement('button');
@@ -178,24 +197,35 @@
             button.setAttribute('aria-label', caption);
             if (track.id) button.setAttribute('aria-controls', track.id);
             button.textContent = glyph;
-            button.addEventListener('click', () => {
-                start = (start + direction + total) % total;
-                renderView();
-
-                if (carousel.hasAttribute('data-kc-carousel-slide') && !reducedMotion.matches && track.animate) {
-                    slideAnimation?.cancel();
-                    slideAnimation = track.animate(
-                        [{ transform: `translateX(${direction * 20}px)`, opacity: 0.78 },
-                            { transform: 'translateX(0)', opacity: 1 }],
-                        { duration: 220, easing: 'ease-out' }
-                    );
-                }
-            });
+            button.addEventListener('click', () => move(direction));
             return button;
         }
 
         controls.append(arrow(-1, 'Previous item', '←'), arrow(1, 'Next item', '→'));
         track.before(controls);
+
+        track.addEventListener('touchstart', (event) => {
+            swipeStart = visible < total && event.touches.length === 1 ? event.touches[0] : null;
+        }, { passive: true });
+
+        track.addEventListener('touchcancel', () => {
+            swipeStart = null;
+        }, { passive: true });
+
+        track.addEventListener('touchend', (event) => {
+            const from = swipeStart;
+            const to = event.changedTouches[0];
+            swipeStart = null;
+            if (!from || !to || from.identifier !== to.identifier || !event.cancelable) return;
+
+            const dx = to.clientX - from.clientX;
+            const dy = to.clientY - from.clientY;
+            if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) return;
+
+            // A swipe that starts on a link or disclosure must not activate it.
+            event.preventDefault();
+            move(dx < 0 ? 1 : -1);
+        }, { passive: false });
 
         function renderView() {
             visible = Math.min(total, requested, mobile.matches ? 1 : tablet.matches ? 2 : total);
@@ -213,18 +243,22 @@
             controls.hidden = visible === total;
         }
 
-        renderView();
-        mobile.addEventListener('change', renderView);
-        tablet.addEventListener('change', renderView);
+        function restartAutoplay() {
+            if (!(autoplay > 0)) return;
 
-        if (autoplay > 0) {
-            window.setInterval(() => {
-                if (visible >= total || reducedMotion.matches || document.hidden
+            window.clearInterval(autoplayTimer);
+            autoplayTimer = window.setInterval(() => {
+                if (visible >= total || reducedMotion.matches || document.hidden || swipeStart
                     || carousel.matches(':hover, :focus-within')) return;
 
                 start = (start + 1) % total;
                 renderView();
             }, autoplay);
         }
+
+        renderView();
+        mobile.addEventListener('change', renderView);
+        tablet.addEventListener('change', renderView);
+        restartAutoplay();
     });
 })();
