@@ -214,6 +214,24 @@ body:has(.header-section-nav) .kc-catering-page:not(:has(> .kc-shared-hero))
     }
 }
 
+@media (max-width: 420px) {
+    .site-header .offer-category-nav {
+        padding-inline: 8px;
+    }
+
+    .offer-category-nav ul {
+        gap: 2px;
+    }
+
+    .offer-category-nav .nav-link {
+        padding-inline: 3px;
+    }
+
+    .offer-category-nav .nav-label-en {
+        font-size: clamp(12px, 3.25vw, 13px) !important;
+    }
+}
+
 /* Shared footer image has precedence over legacy homepage/promotions/47in27 styles. */
 body .site-footer.site-footer--brush,
 body .site-footer.site-footer--brush.paper-surface {

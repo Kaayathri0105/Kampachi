@@ -289,25 +289,32 @@ body main:has(:is(
     margin-top: 0 !important;
 }
 
-body:has(main :is(
-    .hero, .visual-hero, .kc-landing-hero, .kc47-hero,
-    .kc-catering-hero, .kc-catering-detail-gallery, .offer-hero, .sake-hero
-)):not(.menu-open) .site-header:not(.is-scrolled) {
-    background: rgba(24, 20, 17, 0.48) !important;
-    border-bottom: 0 !important;
-    box-shadow: none !important;
-    -webkit-backdrop-filter: blur(12px) !important;
-    backdrop-filter: blur(12px) !important;
+@media (min-width: 768px) {
+    body:has(main :is(
+        .hero, .visual-hero, .kc-landing-hero, .kc47-hero,
+        .kc-catering-hero, .kc-catering-detail-gallery, .offer-hero, .sake-hero
+    )):not(.menu-open) .site-header:not(.is-scrolled) {
+        background: rgba(24, 20, 17, 0.48) !important;
+        border-bottom: 0 !important;
+        box-shadow: none !important;
+        -webkit-backdrop-filter: blur(12px) !important;
+        backdrop-filter: blur(12px) !important;
+    }
 }
 
 @media (max-width: 767px) {
-    /* The fixed header includes the section navigation on module pages. */
-    body main:has(.kc-shared-hero) {
+    /* Match the offer stylesheet's ID selector, which resets the detail page padding. */
+    body main:has(.kc-shared-hero),
+    #main-content.kc-offer-page:has(> .kc-shared-hero) {
         padding-top: calc(var(--header-height) + var(--header-section-nav-height, 0px)) !important;
     }
 
     body .hero.kc-shared-hero {
         height: auto !important;
+    }
+
+    .promotions-main .kc-shared-hero + .promotions-collection {
+        padding-top: clamp(28px, 8vw, 40px);
     }
 
     .kc-shared-hero .hero-cms-slide {
