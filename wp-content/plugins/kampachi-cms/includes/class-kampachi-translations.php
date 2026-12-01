@@ -55,6 +55,79 @@ final class Kampachi_Translations
         add_filter('language_attributes', [self::class, 'html_language']);
         add_action('wp_head', [self::class, 'hreflang'], 5);
         add_action('pre_get_posts', [self::class, 'filter_archives']);
+        add_action('parse_request', [self::class, 'route_homepage']);
+        add_filter('page_link', [self::class, 'homepage_permalink'], 10, 3);
+        add_action('template_redirect', [self::class, 'redirect_homepage_alias'], 9);
+    }
+
+    public static function route_homepage(WP $request): void
+    {
+        if (! str_starts_with($request->request, 'home/')) {
+            return;
+        }
+
+        $language = substr($request->request, strlen('home/'));
+        if ($language === 'en' || ! isset(Kampachi_Master_Settings::languages()[$language])) {
+            return;
+        }
+
+        $homepage = Kampachi_Homepage::master_page();
+        $id = $homepage === null ? 0 : self::translated_post_id($homepage->ID, $language);
+        $post = $id > 0 ? get_post($id) : null;
+        if (! $post instanceof WP_Post || $post->post_type !== 'page' || $post->post_status !== 'publish') {
+            $request->query_vars = ['error' => '404'];
+            add_filter('do_redirect_guess_404_permalink', '__return_false');
+            return;
+        }
+
+        $request->query_vars = ['page_id' => $id];
+    }
+
+    public static function homepage_permalink(string $url, int $postId, bool $sample): string
+    {
+        if ($sample || get_option('permalink_structure') === '' || get_post_status($postId) !== 'publish') {
+            return $url;
+        }
+
+        $sourceId = absint(get_post_meta($postId, '_kc_translation_of', true));
+        $language = (string) get_post_meta($postId, '_kc_language', true);
+        if ($sourceId === 0 || $language === 'en' || ! isset(Kampachi_Master_Settings::languages()[$language])
+            || $sourceId !== Kampachi_Homepage::master_page()?->ID
+        ) {
+            return $url;
+        }
+
+        return home_url(user_trailingslashit('/home/' . $language, 'page'));
+    }
+
+    public static function redirect_homepage_alias(): void
+    {
+        global $wp;
+
+        if (! in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET', 'HEAD'], true) || is_preview()) {
+            return;
+        }
+
+        $path = $wp->request;
+        $target = '';
+        if (in_array($path, ['home', 'home/en'], true)) {
+            $target = home_url('/');
+        } elseif (is_page() && $path === get_page_uri(get_queried_object_id())) {
+            $target = self::homepage_permalink('', get_queried_object_id(), false);
+        }
+
+        if ($target === '' || untrailingslashit($target) === untrailingslashit(home_url('/' . $path))) {
+            return;
+        }
+
+        $query = wp_parse_url(wp_unslash($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_QUERY);
+        if (is_string($query) && $query !== '') {
+            $target .= '?' . $query;
+        }
+
+        if (wp_safe_redirect($target, 301)) {
+            exit;
+        }
     }
 
     /** @param array<int, string> $classes @return array<int, string> */
