@@ -85,7 +85,7 @@ if (class_exists(OffersLanding::class)) {
     $promotionCategories = OffersLanding::orderCategories($promotionPageId, $promotionCategories);
 } else {
     asort($promotionCategories, SORT_NATURAL | SORT_FLAG_CASE);
-    $promotionCategories = ['all' => 'All Offers'] + $promotionCategories;
+    $promotionCategories = ['all' => __('Overview', 'kampachi-native')] + $promotionCategories;
 }
 $selectedCategory = class_exists(OffersLanding::class) ? OffersLanding::selectedCategory($promotionCategories) : 'all';
 ?>

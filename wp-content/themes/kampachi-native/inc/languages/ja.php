@@ -58,6 +58,7 @@ return [
     'start date' => '開始日',
     'end date' => '終了日',
     'salary' => '給与',
+    'overview' => '概要',
     'all sake' => 'すべての日本酒',
     'all events' => 'すべてのイベント',
     'sake breweries and brands' => '日本酒の酒蔵・銘柄',

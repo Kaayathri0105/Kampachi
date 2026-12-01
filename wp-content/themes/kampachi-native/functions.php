@@ -275,15 +275,14 @@ function kampachi_native_header_post_navigation(): ?array
 {
     $landingSlug = kampachi_native_landing_slug();
     $sections = [
-        'sake' => ['kc_sake', __('Sake breweries and brands', 'kampachi-native'), __('All Sake', 'kampachi-native')],
+        'sake' => ['kc_sake', __('Sake breweries and brands', 'kampachi-native')],
         'catering-events' => [
             'kc_event',
             __('Catering and private dining events', 'kampachi-native'),
-            __('All Events', 'kampachi-native'),
         ],
     ];
 
-    foreach ($sections as $slug => [$postType, $label, $landingLabel]) {
+    foreach ($sections as $slug => [$postType, $label]) {
         $onLanding = $landingSlug === $slug;
         if (! post_type_exists($postType) || (! $onLanding && ! is_singular($postType))) {
             continue;
@@ -305,7 +304,11 @@ function kampachi_native_header_post_navigation(): ?array
         if ($landing instanceof WP_Post && $landing->post_status === 'publish') {
             $url = Site_Language::navigation_url((string) get_permalink($landing));
             if (is_string($url) && $url !== '') {
-                $links[] = ['label' => $landingLabel, 'url' => $url, 'current' => $onLanding ? 'page' : ''];
+                $links[] = [
+                    'label' => __('Overview', 'kampachi-native'),
+                    'url' => $url,
+                    'current' => $onLanding ? 'page' : '',
+                ];
             }
         }
 

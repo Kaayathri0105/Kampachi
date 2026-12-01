@@ -149,7 +149,7 @@ abstract class CollectionLanding
     public static function orderCategories(int $pageId, array $categories): array
     {
         asort($categories, SORT_NATURAL | SORT_FLAG_CASE);
-        $categories = ['all' => 'All Offers'] + $categories;
+        $categories = ['all' => __('Overview', 'kampachi-cms')] + $categories;
         $settings = self::settings($pageId);
         $order = self::categoryKeys($settings['categories'] ?? []);
 
