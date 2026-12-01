@@ -18,9 +18,9 @@ final class Offers
 
     private const HERO = '_kampachi_offer_hero_ids';
     private const INTRO = '_kampachi_offer_introduction';
-    private const MENUS = '_kampachi_offer_menus';
     private const DETAILS = '_kampachi_offer_details';
-    private const OUTLETS = '_kampachi_offer_outlet_ids';
+    private const MENUS = '_kampachi_offer_menus';
+    private const CTAS = '_kampachi_offer_ctas';
 
     public static function boot(): void
     {
@@ -98,8 +98,8 @@ final class Offers
         self::renderSchedule($post->ID);
         echo '<section class="kc-offers-panel" data-offer-details-panel><h3>Offer Details</h3>';
         self::renderDetails($post->ID);
-        self::renderOutlets($post->ID);
         self::renderMenus($post->ID);
+        self::renderCta($post->ID);
         echo '</section>';
 
         self::renderThumbnail($post->ID);
@@ -182,7 +182,9 @@ final class Offers
     {
         echo '<section class="kc-offers-subpanel"><h4>Menus</h4><p>Add a title and '
             . 'upload a PDF or menu image, or enter a menu link. Add and reorder as many '
-            . 'menus as needed.</p><div data-offer-menus>';
+            . 'menus as needed.</p>';
+        echo '<input type="hidden" name="kampachi_offer[menus_present]" value="1">';
+        echo '<div data-offer-menus>';
         foreach (self::menus($postId) as $index => $menu) {
             self::menuRow($menu, (string) $index);
         }
@@ -209,22 +211,37 @@ final class Offers
         echo '</div>';
     }
 
-    private static function renderOutlets(int $postId): void
+    private static function renderCta(int $postId): void
     {
-        $selected = self::outletIds($postId);
-        $outlets = Outlets::publishedLocations();
-        echo '<section class="kc-offers-subpanel"><h4>Locations</h4><div class="kc-offers-outlets">';
-        foreach ($outlets as $outlet) {
-            if (! $outlet instanceof WP_Post) {
-                continue;
-            }
-            echo '<label><input type="checkbox" name="kampachi_offer[outlet_ids][]" value="' . esc_attr((string) $outlet->ID) . '" ' . checked(in_array($outlet->ID, $selected, true), true, false) . '> ' . esc_html(Outlets::locationName($outlet)) . '</label>';
+        $empty = ['label' => '', 'url' => ''];
+        $rows = self::ctaRows($postId) ?: [$empty];
+
+        echo '<section class="kc-offers-subpanel"><h4>CTA Buttons</h4>';
+        echo '<p>Enter a label and full URL for each button. Drag or use the arrows to set the order.</p>';
+        echo '<input type="hidden" name="kampachi_offer[ctas_present]" value="1">';
+        echo '<div data-offer-ctas>';
+        foreach ($rows as $index => $row) {
+            self::ctaRow($row, (string) $index);
         }
-        if ($outlets === []) {
-            echo '<p>Add and publish outlet posts under Outlets to select them here.</p>';
-        }
+        echo '</div><p><button type="button" class="button" data-offer-add-cta>Add CTA Button</button></p>';
+        echo '<template data-offer-cta-template>';
+        self::ctaRow($empty, '__INDEX__');
+        echo '</template></section>';
+    }
+
+    /** @param array{label: string, url: string} $cta */
+    private static function ctaRow(array $cta, string $index): void
+    {
+        $prefix = 'kampachi_offer[ctas][' . $index . ']';
+        echo '<div class="kc-offers-repeat" data-offer-cta><span class="dashicons '
+            . 'dashicons-move" aria-hidden="true"></span><div class="kc-offers-repeat-body kc-offers-columns">';
+        echo '<label><strong>Button label</strong><input class="widefat" type="text" name="'
+            . esc_attr($prefix . '[label]') . '" value="' . esc_attr($cta['label']) . '"></label>';
+        echo '<label><strong>Button URL</strong><input class="widefat" type="url" name="'
+            . esc_attr($prefix . '[url]') . '" value="' . esc_attr($cta['url']) . '"></label>';
         echo '</div>';
-        echo '</section>';
+        self::rowActions();
+        echo '</div>';
     }
 
     private static function renderDetails(int $postId): void
@@ -277,10 +294,13 @@ final class Offers
         self::saveSchedule($postId, $raw);
         self::saveThumbnail($postId, $raw);
         update_post_meta($postId, self::INTRO, wp_slash(wp_kses_post(self::string($raw['introduction'] ?? ''))));
-        update_post_meta($postId, self::MENUS, self::cleanMenus($raw['menus'] ?? []));
         update_post_meta($postId, self::DETAILS, wp_slash(self::cleanDetails($raw['details'] ?? [])));
-        update_post_meta($postId, self::OUTLETS, Outlets::locationIds($raw['outlet_ids'] ?? []));
-        update_post_meta($postId, '_kampachi_offer_locations_saved', true);
+        if (($raw['menus_present'] ?? '') === '1') {
+            update_post_meta($postId, self::MENUS, wp_slash(self::cleanMenus($raw['menus'] ?? [])));
+        }
+        if (($raw['ctas_present'] ?? '') === '1') {
+            update_post_meta($postId, self::CTAS, wp_slash(self::cleanCtas($raw['ctas'] ?? [])));
+        }
         $hero = self::string($_POST['kampachi_offer_hero_ids'] ?? '');
         update_post_meta($postId, self::HERO, self::cleanMediaIds(explode(',', wp_unslash($hero))));
     }
@@ -517,6 +537,58 @@ final class Offers
         return $url !== '' ? self::cleanMenus([['title' => 'View Menu', 'url' => $url, 'attachment_id' => 0]]) : [];
     }
 
+    /** @return list<array{label: string, url: string}> */
+    private static function cleanCtas(mixed $raw): array
+    {
+        $rows = [];
+        foreach (is_array($raw) ? $raw : [] as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $label = sanitize_text_field(self::string($row['label'] ?? ''));
+            $url = self::cleanCtaUrl(self::string($row['url'] ?? ''));
+            if ($label !== '' || $url !== '') {
+                $rows[] = ['label' => $label, 'url' => $url];
+            }
+        }
+
+        return $rows;
+    }
+
+    private static function cleanCtaUrl(string $value): string
+    {
+        $value = trim($value);
+        $parts = wp_parse_url($value);
+
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
+            return '';
+        }
+
+        return esc_url_raw($value, ['http', 'https']);
+    }
+
+    /** @return list<array{label: string, url: string}> */
+    private static function ctaRows(int $postId): array
+    {
+        if (metadata_exists('post', $postId, self::CTAS)) {
+            return self::cleanCtas(get_post_meta($postId, self::CTAS, true));
+        }
+
+        return self::cleanCtas([[
+            'label' => self::field($postId, 'offer_cta_label'),
+            'url' => self::field($postId, 'offer_cta_url'),
+        ]]);
+    }
+
+    /** @return list<array{label: string, url: string}> */
+    public static function ctas(int $postId): array
+    {
+        return array_values(array_filter(
+            self::ctaRows($postId),
+            static fn (array $cta): bool => $cta['label'] !== '' && $cta['url'] !== ''
+        ));
+    }
+
     /** @return array<int, array{title: string, description: string}> */
     private static function cleanDetails(mixed $raw): array
     {
@@ -552,19 +624,6 @@ final class Offers
             }
         }
         return self::cleanDetails($rows);
-    }
-
-    /** @return list<int> */
-    public static function outletIds(int $postId): array
-    {
-        $selected = get_post_meta($postId, self::OUTLETS, true);
-        $selected = is_array($selected) ? $selected : [];
-
-        if (! get_post_meta($postId, '_kampachi_offer_locations_saved', true)) {
-            $selected = array_merge($selected, Outlets::legacyLocationIds(self::field($postId, 'outlet_name')));
-        }
-
-        return Outlets::locationIds($selected);
     }
 
     public static function dateRange(int $postId): string

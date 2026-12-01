@@ -8,10 +8,19 @@
 declare(strict_types=1);
 
 use Kampachi\CMS\Outlets;
+use Kampachi\Native\Site_Language;
 
 if (! defined('ABSPATH')) {
     exit;
 }
+
+require_once get_theme_file_path('inc/class-site-language.php');
+
+add_filter('gettext', [Site_Language::class, 'gettext'], 10, 3);
+add_filter('wp_nav_menu_objects', [Site_Language::class, 'menu_items'], 20, 2);
+add_filter('kampachi_footer_links', [Site_Language::class, 'links']);
+add_filter('kampachi_shell_translation_default', [Site_Language::class, 'text'], 10, 2);
+add_filter('the_content', [Site_Language::class, 'rich_links'], 20);
 
 function kampachi_native_setup(): void
 {
@@ -27,22 +36,13 @@ function kampachi_native_setup(): void
 add_action('after_setup_theme', 'kampachi_native_setup');
 
 
-/**
- * Render CMS-provided Japanese and English labels without inferring translations.
- * The Japanese caption is deliberately optional for new navigation items.
- */
-function kampachi_native_nav_label(string $title, string $japanese = ''): string
+function kampachi_native_nav_label(string $title): string
 {
-    $caption = trim($japanese) !== ''
-        ? '<span class="nav-label-jp" lang="ja" aria-hidden="true">' . esc_html($japanese) . '</span>'
-        : '<span class="nav-label-jp nav-label-jp--empty" aria-hidden="true"></span>';
-
-    return $caption . '<span class="nav-label-en">' . esc_html($title) . '</span>';
+    return '<span class="nav-label-en">' . esc_html($title) . '</span>';
 }
 
 /**
- * Native WordPress menu fallback: Japanese captions may also be stored as
- * menu-item metadata. The Kampachi CMS Header editor is the preferred source.
+ * Give the native WordPress menu fallback the same primary label markup.
  */
 function kampachi_native_primary_nav_label(
     string $title,
@@ -54,9 +54,7 @@ function kampachi_native_primary_nav_label(
         return $title;
     }
 
-    $caption = get_post_meta($item->ID, '_kc_nav_japanese_title', true);
-
-    return kampachi_native_nav_label($title, is_string($caption) ? $caption : '');
+    return kampachi_native_nav_label($title);
 }
 add_filter('nav_menu_item_title', 'kampachi_native_primary_nav_label', 10, 4);
 
@@ -132,7 +130,11 @@ function kampachi_native_assets(): void
     $languageSource = absint(get_post_meta(get_queried_object_id(), '_kc_translation_of', true));
     if (is_front_page()
         || get_post_field('post_name', get_queried_object_id()) === 'home'
-        || ($languageSource > 0 && get_post_field('post_name', $languageSource) === 'home')
+        || ($languageSource > 0 && (
+            get_post_field('post_name', $languageSource) === 'home' || $languageSource === absint(get_option('page_on_front'))
+            || (is_callable([\Kampachi_Homepage::class, 'master_page'])
+                && $languageSource === \Kampachi_Homepage::master_page()?->ID)
+        ))
     ) {
         $homeCss = get_theme_file_path('assets/home-cms.css');
         wp_enqueue_style('kampachi-home-cms', get_theme_file_uri('assets/home-cms.css'), ['kampachi-native'], (string) md5_file($homeCss));
@@ -150,6 +152,7 @@ function kampachi_native_assets(): void
         'kampachi-native-header-behavior' => 'assets/components/header-behavior.js',
         'kampachi-native-header-scroll' => 'assets/header-scroll.js',
         'kampachi-native-outlet-carousel' => 'assets/outlet-carousel.js',
+        'kampachi-native-footer-enquiry' => 'assets/footer-enquiry.js',
     ] as $handle => $relative) {
         $path = get_theme_file_path($relative);
         if (is_file($path)) {
@@ -158,6 +161,18 @@ function kampachi_native_assets(): void
     }
 }
 add_action('wp_enqueue_scripts', 'kampachi_native_assets');
+
+function kampachi_native_enquiry_message(string $status): string
+{
+    return match ($status) {
+        'sent' => __('Thank you. Your enquiry has been sent.', 'kampachi-native'),
+        'invalid' => __('Please complete all required fields and try again.', 'kampachi-native'),
+        'failed' => __('We could not send your enquiry. Please contact us directly by email.', 'kampachi-native'),
+        'limited' => __('Too many submissions. Please try again later.', 'kampachi-native'),
+        'unavailable' => __('Online enquiries are temporarily unavailable. Please contact us directly.', 'kampachi-native'),
+        default => '',
+    };
+}
 
 function kampachi_native_meta(int $postId, string $key): string
 {
@@ -192,7 +207,7 @@ function kampachi_native_design(string $slug): bool
 function kampachi_render_editor_content(): void
 {
     $post = get_post(get_queried_object_id());
-    if (! $post instanceof WP_Post || $post->post_type !== 'page') {
+    if (! $post instanceof WP_Post || ! in_array($post->post_type, ['page', 'kc_landing'], true)) {
         return;
     }
 
@@ -223,8 +238,95 @@ function kampachi_setting(string $key, string $default = ''): string
 function kampachi_native_label(string $key): string
 {
     return class_exists(\Kampachi\CMS\Content::class)
-        ? \Kampachi\CMS\Content::label($key)
+        ? Site_Language::text(\Kampachi\CMS\Content::label($key))
         : '';
+}
+
+function kampachi_native_landing_slug(): string
+{
+    if (! is_singular(['page', 'kc_landing'])) {
+        return '';
+    }
+
+    $pageId = get_queried_object_id();
+    $sourceId = absint(get_post_meta($pageId, '_kc_translation_of', true));
+
+    return (string) get_post_field('post_name', $sourceId ?: $pageId);
+}
+
+function kampachi_native_collection_query(string $postType): WP_Query
+{
+    $query = new WP_Query([
+        'post_type' => $postType,
+        'post_status' => 'publish',
+        'posts_per_page' => -1,
+        'orderby' => ['menu_order' => 'ASC', 'date' => 'DESC'],
+        'no_found_rows' => true,
+        'ignore_sticky_posts' => true,
+    ]);
+    $query->posts = Site_Language::posts($query->posts);
+    $query->post_count = count($query->posts);
+
+    return $query;
+}
+
+/** @return array{label: string, links: list<array{label: string, url: string, current: string}>}|null */
+function kampachi_native_header_post_navigation(): ?array
+{
+    $landingSlug = kampachi_native_landing_slug();
+    $sections = [
+        'sake' => ['kc_sake', __('Sake breweries and brands', 'kampachi-native')],
+        'catering-events' => [
+            'kc_event',
+            __('Catering and private dining events', 'kampachi-native'),
+        ],
+    ];
+
+    foreach ($sections as $slug => [$postType, $label]) {
+        $onLanding = $landingSlug === $slug;
+        if (! post_type_exists($postType) || (! $onLanding && ! is_singular($postType))) {
+            continue;
+        }
+
+        $posts = kampachi_native_collection_query($postType)->posts;
+        if ($posts === []) {
+            return null;
+        }
+
+        $currentId = get_queried_object_id();
+        $sourceId = absint(get_post_meta($currentId, '_kc_translation_of', true)) ?: $currentId;
+        $landing = $onLanding
+            ? get_post($currentId)
+            : (class_exists(Kampachi_Landings::class) ? Kampachi_Landings::page($slug) : null);
+        $landing ??= get_page_by_path($slug);
+
+        $links = [];
+        if ($landing instanceof WP_Post && $landing->post_status === 'publish') {
+            $url = Site_Language::navigation_url((string) get_permalink($landing));
+            if (is_string($url) && $url !== '') {
+                $links[] = [
+                    'label' => __('Overview', 'kampachi-native'),
+                    'url' => $url,
+                    'current' => $onLanding ? 'page' : '',
+                ];
+            }
+        }
+
+        foreach ($posts as $post) {
+            $postSource = absint(get_post_meta($post->ID, '_kc_translation_of', true)) ?: $post->ID;
+            $isCurrent = ! $onLanding && $postSource === $sourceId;
+            $linkId = $isCurrent && get_post_status($currentId) === 'publish' ? $currentId : $post->ID;
+            $title = get_the_title($linkId);
+            $url = get_permalink($linkId);
+            if ($title !== '' && is_string($url) && $url !== '') {
+                $links[] = ['label' => $title, 'url' => $url, 'current' => $isCurrent ? 'page' : ''];
+            }
+        }
+
+        return ['label' => $label, 'links' => $links];
+    }
+
+    return null;
 }
 
 /**
@@ -232,11 +334,10 @@ function kampachi_native_label(string $key): string
  */
 function kampachi_native_module_assets(): void
 {
-    $sourceId = absint(get_post_meta(get_queried_object_id(), '_kc_translation_of', true));
-    $sourceSlug = $sourceId > 0 ? (string) get_post_field('post_name', $sourceId) : '';
-    $isCateringPage = is_page('catering-events') || $sourceSlug === 'catering-events';
-    $isSakePage = is_page('sake') || $sourceSlug === 'sake';
-    $is47in27Page = is_page('47in27') || $sourceSlug === '47in27';
+    $slug = kampachi_native_landing_slug();
+    $isCateringPage = $slug === 'catering-events';
+    $isSakePage = $slug === 'sake';
+    $is47in27Page = $slug === '47in27';
     $styles = [
         'kampachi-hero-banners' => 'assets/components/hero-banners.css',
     ];
@@ -255,6 +356,10 @@ function kampachi_native_module_assets(): void
 
     if ($is47in27Page) {
         $styles['kampachi-47in27-layout'] = 'assets/47in27.css';
+    }
+
+    if (in_array($slug, ['press-media', 'awards-accolades'], true)) {
+        $styles['kampachi-press-layout'] = 'assets/press-media.css';
     }
 
     $styles['kampachi-module-pages'] = 'assets/native-pages.css';
@@ -276,6 +381,10 @@ function kampachi_native_module_assets(): void
         'kampachi-navigation' => 'assets/47in27.js',
         'kampachi-modules' => 'assets/native-pages.js',
     ];
+
+    if (in_array($slug, ['press-media', 'awards-accolades'], true)) {
+        $scripts['kampachi-press-archive'] = 'assets/press-archive.js';
+    }
 
     if ($isCateringPage || is_singular('kc_event') || $isSakePage || is_singular('kc_sake') || is_singular('kc_outlet')) {
         $scripts['kampachi-catering-pages'] = 'assets/catering-pages.js';
@@ -328,7 +437,8 @@ function kampachi_native_render_hero(
     array $slides,
     string $videoUrl = '',
     string $label = 'Kampachi hero',
-    string $id = ''
+    string $id = '',
+    bool $autoplayVideo = false
 ): void {
     if ($videoUrl !== '') {
         array_unshift($slides, ['url' => $videoUrl, 'mime' => 'video/mp4']);
@@ -350,6 +460,7 @@ function kampachi_native_render_hero(
             'slides' => $availableSlides,
             'label' => $label,
             'id' => $id,
+            'autoplay_video' => $autoplayVideo,
         ]);
     }
 }
@@ -375,7 +486,7 @@ function kampachi_native_hero_owner_id(int $pageId, array $mediaKeys): int
     $sourceId = absint(get_post_meta($pageId, '_kc_translation_of', true));
     $source = $sourceId > 0 ? get_post($sourceId) : null;
 
-    if (! $source instanceof WP_Post || $source->post_type !== 'page') {
+    if (! $source instanceof WP_Post || ! in_array($source->post_type, ['page', 'kc_landing'], true)) {
         return $pageId;
     }
 
@@ -439,7 +550,8 @@ function kampachi_native_render_intro(string $title, string $subtitle = '', stri
     echo '<h1>' . esc_html($title) . '</h1>';
 
     if ($description !== '') {
-        echo '<div class="kc-intro-description">' . wp_kses_post(wpautop($description)) . '</div>';
+        echo '<div class="kc-intro-description">'
+            . Site_Language::rich_links(wp_kses_post(wpautop($description))) . '</div>';
     }
 
     echo '</div></section>';
@@ -449,7 +561,7 @@ function kampachi_native_render_post_card(int $postId): void
 {
     $title = get_the_title($postId);
     if (class_exists(Outlets::class) && get_post_type($postId) === Outlets::POST_TYPE) {
-        $title = Outlets::locationName($postId);
+        $title = Site_Language::text(Outlets::locationName($postId));
         if ($title === '') {
             return;
         }
@@ -464,8 +576,9 @@ function kampachi_native_render_post_card(int $postId): void
         $label = $badge;
     }
 
-    echo '<article class="kc-module-card">';
-    echo '<a class="kc-module-card-image" href="' . esc_url(get_permalink($postId)) . '">';
+    $discover = kampachi_native_label('discover');
+    echo '<article class="kc-module-card kc-linked-card">';
+    echo '<div class="kc-module-card-image">';
 
     if ($image !== '') {
         echo '<img src="' . esc_url($image) . '" alt="' . esc_attr($title) . '" loading="lazy">';
@@ -474,19 +587,19 @@ function kampachi_native_render_post_card(int $postId): void
     }
 
 
-    echo '</a><div class="kc-module-card-content">';
+    echo '</div><div class="kc-module-card-content">';
     $subtitle = kampachi_native_meta($postId, 'subtitle');
 
 
-    echo '<h2><a href="' . esc_url(get_permalink($postId)) . '">' . esc_html($title) . '</a></h2>';
+    echo '<h2>' . esc_html($title) . '</h2>';
     $excerpt = get_the_excerpt($postId);
 
     if ($excerpt !== '') {
         echo '<p>' . esc_html($excerpt) . '</p>';
     }
 
-    echo '<a class="kc-discover kc-discover--card" href="' . esc_url(get_permalink($postId)) . '">';
-    echo esc_html(kampachi_native_label('discover')) . '</a>';
+    echo '<a class="kc-discover kc-discover--card kc-linked-card-link" href="' . esc_url(get_permalink($postId))
+        . '" aria-label="' . esc_attr($discover . ' ' . $title) . '">' . esc_html($discover) . '</a>';
     echo '</div></article>';
 }
 
@@ -514,6 +627,16 @@ function kampachi_native_legacy_offer_redirect(): void
     }
 }
 add_action('template_redirect', 'kampachi_native_legacy_offer_redirect');
+
+function kampachi_native_outlet_enquiry_url(int $outletId): string
+{
+    return match (Outlets::locationName($outletId)) {
+        'EQ Kuala Lumpur' => 'https://wa.me/60122789110',
+        'Plaza33 Petaling Jaya' => 'https://wa.me/60126758860',
+        'Pavilion Kuala Lumpur' => 'https://wa.me/60123740886',
+        default => Site_Language::url((string) get_permalink($outletId)),
+    };
+}
 
 /**
  * Resolve old outlet-page links to their published CMS-managed outlet posts.

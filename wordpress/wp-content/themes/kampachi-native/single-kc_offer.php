@@ -8,8 +8,10 @@
 
 declare(strict_types=1);
 
+use Kampachi\Native\Site_Language;
+
 use Kampachi\CMS\Offers;
-use Kampachi\CMS\Outlets;
+use Kampachi\CMS\OffersLanding;
 
 if (! defined('ABSPATH')) {
     exit;
@@ -30,25 +32,36 @@ while (have_posts()) :
     $dates = Offers::dateRange($offerId);
     $times = Offers::timeRange($offerId);
     $hasSchedule = $dates !== '' || $times !== '';
-    $menus = Offers::menus($offerId);
     $details = Offers::details($offerId);
-    $outlets = Offers::outletIds($offerId);
-    $hasOutlets = $outlets !== [];
+    $menus = Offers::menus($offerId);
+    $ctas = Offers::ctas($offerId);
+    $neighbors = OffersLanding::adjacentOffers($offerId);
     ?>
     <main class="kc-offer-page<?php echo $hero === [] ? ' kc-offer-page--no-hero' : ''; ?>" id="main-content">
         <?php kampachi_native_render_hero($hero, '', get_the_title() . ' hero'); ?>
 
         <div class="kc-offer-inner">
-            <nav class="kc-offer-breadcrumb" aria-label="Breadcrumb"><a href="<?php echo esc_url(home_url('/promotion/')); ?>"><?php echo esc_html(kampachi_native_label('offers')); ?></a><span aria-hidden="true">/</span><span aria-current="page"><?php echo esc_html(get_the_title()); ?></span></nav>
+            <nav class="kc-offer-breadcrumb" aria-label="Breadcrumb"><?php $offersUrl = Site_Language::url(home_url('/promotion/')); ?>
+                <?php if ($offersUrl !== '') : ?><a href="<?php echo esc_url($offersUrl); ?>"><?php echo esc_html(kampachi_native_label('offers')); ?></a><?php endif; ?><span aria-hidden="true">/</span><span aria-current="page"><?php echo esc_html(get_the_title()); ?></span></nav>
             <header class="kc-offer-introduction" id="offer-content">
-                
                 <h1><?php echo esc_html(get_the_title()); ?></h1>
                 <?php if ($introduction !== '') : ?>
                     <div class="kc-offer-copy"><?php echo wp_kses_post(wpautop($introduction)); ?></div>
                 <?php endif; ?>
+                <?php if ($ctas !== []) : ?>
+                    <div class="kc-offer-cta">
+                        <?php foreach ($ctas as $cta) : ?>
+                            <?php $url = Site_Language::url($cta['url']); ?>
+                            <?php if ($url === '') { continue; } ?>
+                            <a class="view-all-button kc-offer-cta-link" href="<?php echo esc_url($url); ?>">
+                                <?php echo esc_html($cta['label']); ?>
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
             </header>
 
-            <?php if ($details !== [] || $hasOutlets || $menus !== [] || $hasSchedule) : ?>
+            <?php if ($details !== [] || $hasSchedule || $menus !== []) : ?>
                 <section class="kc-offer-details" aria-labelledby="kc-offer-details-title">
                     <div class="kc-offer-details-heading"><h2 id="kc-offer-details-title"><?php echo esc_html(kampachi_native_label('offer_details')); ?></h2></div>
                     <div class="kc-offer-detail-sections">
@@ -70,29 +83,25 @@ while (have_posts()) :
                                 <?php if ($detail['title'] !== '') :
                                     ?><h3><?php echo esc_html($detail['title']); ?></h3><?php
                                 endif; ?>
-                                <?php if ($detail['description'] !== '') :
-                                    ?><div class="kc-offer-rich-text"><?php echo wp_kses_post(wpautop($detail['description'])); ?></div><?php
-                                endif; ?>
+                                <?php if ($detail['description'] !== '') : ?>
+                                    <?php
+                                    // Older imports stored an arrow inside the booking link's text.
+                                    $description = str_replace(
+                                        ' — Book or enquire ↗</a>',
+                                        ' — Book or enquire</a>',
+                                        $detail['description']
+                                    );
+                                    ?>
+                                    <div class="kc-offer-rich-text"><?php echo wp_kses_post(wpautop($description)); ?></div>
+                                <?php endif; ?>
                             </section>
                         <?php endforeach; ?>
-                        <?php if ($hasOutlets) : ?>
-                            <section class="kc-offer-detail-section kc-offer-outlets" aria-labelledby="kc-offer-outlets-title">
-                                <h3 id="kc-offer-outlets-title"><?php echo esc_html(kampachi_native_label('locations')); ?></h3>
-                                <div class="kc-offer-rich-text">
-                                    <ul class="kc-offer-outlet-list" role="list">
-                                        <?php foreach ($outlets as $outletId) : ?>
-                                            <li><span class="kc-offer-list-dash" aria-hidden="true">–</span><a href="<?php echo esc_url(get_permalink($outletId)); ?>"><?php echo esc_html(Outlets::locationName($outletId)); ?><span aria-hidden="true">↗</span></a></li>
-                                        <?php endforeach; ?>
-                                    </ul>
-                                </div>
-                            </section>
-                        <?php endif; ?>
                         <?php if ($menus !== []) : ?>
                             <section class="kc-offer-detail-section kc-offer-menus" aria-labelledby="kc-offer-menus-title">
                                 <h3 id="kc-offer-menus-title"><?php echo esc_html(kampachi_native_label('menus')); ?></h3>
                                 <div class="kc-offer-menu-links">
                                     <?php foreach ($menus as $menu) : ?>
-                                        <a class="kc-offer-menu-link" href="<?php echo esc_url($menu['url']); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html($menu['title']); ?><span aria-hidden="true">↗</span></a>
+                                        <a class="kc-offer-menu-link" href="<?php echo esc_url($menu['url']); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html($menu['title']); ?></a>
                                     <?php endforeach; ?>
                                 </div>
                             </section>
@@ -100,7 +109,29 @@ while (have_posts()) :
                     </div>
                 </section>
             <?php endif; ?>
-            <div class="kc-offer-back"><a href="<?php echo esc_url(home_url('/promotion/')); ?>">← <?php echo esc_html(kampachi_native_label('back_offers')); ?></a></div>
+            <?php if (($neighbors['previous'] ?? null) !== null || ($neighbors['next'] ?? null) !== null) : ?>
+                <nav class="kc-offer-pagination" aria-label="<?php esc_attr_e('Offers navigation', 'kampachi-native'); ?>">
+                    <?php foreach ([
+                        'previous' => [__('Previous', 'kampachi-native'), 'prev'],
+                        'next' => [__('Next', 'kampachi-native'), 'next'],
+                    ] as $direction => [$label, $relation]) : ?>
+                        <?php
+                        $neighbor = $neighbors[$direction];
+                        $neighborUrl = $neighbor !== null ? Site_Language::url((string) get_permalink($neighbor)) : '';
+                        ?>
+                        <?php if ($neighborUrl !== '') : ?>
+                            <a class="kc-offer-pagination-link" href="<?php echo esc_url($neighborUrl); ?>"
+                                rel="<?php echo esc_attr($relation); ?>">
+                                <?php echo esc_html($label); ?>
+                            </a>
+                        <?php else : ?>
+                            <button class="kc-offer-pagination-link" type="button" disabled>
+                                <?php echo esc_html($label); ?>
+                            </button>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </nav>
+            <?php endif; ?>
         </div>
     </main>
     <?php

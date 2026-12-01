@@ -7,9 +7,11 @@
 
 declare(strict_types=1);
 
+
 namespace Kampachi\Native;
 
 use Kampachi\CMS\OffersLanding;
+use Kampachi_Landings;
 use WP_Post;
 use WP_Term;
 
@@ -19,8 +21,8 @@ if (! defined('ABSPATH')) {
 
 $promotionPage = get_queried_object();
 
-if (! $promotionPage instanceof WP_Post || $promotionPage->post_type !== 'page') {
-    $promotionPage = get_page_by_path('promotion', OBJECT, 'page');
+if (! $promotionPage instanceof WP_Post || ! in_array($promotionPage->post_type, ['page', 'kc_landing'], true)) {
+    $promotionPage = class_exists(Kampachi_Landings::class) ? Kampachi_Landings::page('promotion') : null;
 
     if (! $promotionPage instanceof WP_Post || $promotionPage->post_status !== 'publish') {
         $promotionPage = null;
@@ -48,31 +50,34 @@ $promotionPosts = class_exists(OffersLanding::class) ? OffersLanding::posts($pro
 $promotionCards = [];
 $promotionCategories = [];
 
-foreach ($promotionPosts as $promotion) {
+foreach (Site_Language::posts($promotionPosts) as $promotion) {
     if (! $promotion instanceof WP_Post) {
         continue;
     }
 
-    $categoryKeys = [];
-    $terms = get_the_terms($promotion->ID, 'kc_offer_category');
-
-    foreach (is_array($terms) ? $terms : [] as $term) {
-        if (! $term instanceof WP_Term) {
-            continue;
+    if (class_exists(OffersLanding::class)) {
+        $sourceId = absint(get_post_meta($promotion->ID, '_kc_translation_of', true));
+        $categoryPost = $sourceId > 0 ? get_post($sourceId) : $promotion;
+        $categories = OffersLanding::offerCategories($categoryPost instanceof WP_Post ? $categoryPost : $promotion);
+    } else {
+        $categories = [];
+        $terms = get_the_terms($promotion->ID, 'kc_offer_category');
+        foreach (is_array($terms) ? $terms : [] as $term) {
+            if ($term instanceof WP_Term) {
+                $categories['term-' . $term->term_id] = $term->name;
+            }
         }
-
-        $categoryKey = 'term-' . $term->term_id;
-        $categoryKeys[] = $categoryKey;
-        $promotionCategories[$categoryKey] = $term->name;
     }
+    $promotionCategories += $categories;
 
     $promotionCards[] = [
         'title' => get_the_title($promotion),
+        'date' => $promotion->post_date,
         'description' => get_the_excerpt($promotion),
         'image' => kampachi_native_post_image($promotion->ID),
         'url' => get_permalink($promotion),
         'id' => $promotion->ID,
-        'categories' => implode(' ', $categoryKeys),
+        'categories' => implode(' ', array_keys($categories)),
     ];
 }
 
@@ -80,8 +85,9 @@ if (class_exists(OffersLanding::class)) {
     $promotionCategories = OffersLanding::orderCategories($promotionPageId, $promotionCategories);
 } else {
     asort($promotionCategories, SORT_NATURAL | SORT_FLAG_CASE);
-    $promotionCategories = ['all' => 'All Offers'] + $promotionCategories;
+    $promotionCategories = ['all' => __('Overview', 'kampachi-native')] + $promotionCategories;
 }
+$selectedCategory = class_exists(OffersLanding::class) ? OffersLanding::selectedCategory($promotionCategories) : 'all';
 ?>
 
     
@@ -1181,7 +1187,7 @@ if (class_exists(OffersLanding::class)) {
         }
 
         .promotions-collection {
-            padding: calc(var(--header-height) + clamp(38px, 6vh, 66px)) 0 82px;
+            padding: calc(var(--header-height) + var(--offer-category-nav-height, 0px) + clamp(38px, 6vh, 66px)) 0 82px;
         }
 
         .promotions-intro {
@@ -1215,7 +1221,29 @@ if (class_exists(OffersLanding::class)) {
             justify-content: space-between;
             gap: 20px;
             margin: 36px 0 23px;
+            scroll-margin-top: calc(var(--header-height) + var(--offer-category-nav-height, 0px) + 16px);
             border-bottom: 1px solid rgba(44, 39, 35, 0.16);
+        }
+
+        .promotion-sort {
+            display: flex;
+            flex: 0 0 auto;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+            color: #615b56;
+            white-space: nowrap;
+        }
+
+        .promotion-sort select {
+            min-height: 44px;
+            padding: 0 10px;
+            border: 1px solid #8d8176;
+            border-radius: 0;
+            background-color: #fbfaf7;
+            color: #171514;
+            color-scheme: light;
+            font: inherit;
         }
 
         .promotion-filters {
@@ -1304,6 +1332,18 @@ if (class_exists(OffersLanding::class)) {
 
         .promotion-card[hidden] {
             display: none !important;
+        }
+
+        .promotion-card-link {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            color: inherit;
+            text-decoration: none;
+        }
+
+        .promotion-card-link:focus-visible {
+            outline-offset: -3px;
         }
 
         .promotion-pagination[hidden],
@@ -1482,7 +1522,7 @@ if (class_exists(OffersLanding::class)) {
 
         @media (max-width: 620px) {
             .promotions-collection {
-                padding-top: calc(var(--header-height) + 38px);
+                padding-top: calc(var(--header-height) + var(--offer-category-nav-height, 0px) + 38px);
                 padding-bottom: 56px;
             }
 
@@ -1498,9 +1538,13 @@ if (class_exists(OffersLanding::class)) {
             .promotion-toolbar {
                 align-items: flex-end;
                 flex-direction: column;
-                gap: 5px;
+                gap: 12px;
                 margin: 27px 0 18px;
                 border: 0;
+            }
+
+            .promotion-sort {
+                margin-bottom: 0;
             }
 
             .promotion-filters {
@@ -1674,42 +1718,66 @@ if (class_exists(OffersLanding::class)) {
                         <?php endif; ?>
                     </header>
 
-                    <div class="promotion-toolbar">
+                    <div class="promotion-toolbar" id="offer-categories">
                         <div class="promotion-filters" role="group" aria-label="Filter promotions">
                             <?php foreach ($promotionCategories as $categoryKey => $categoryName) : ?>
-                                <?php $isAllOffers = $categoryKey === 'all'; ?>
-                                <button class="promotion-filter<?php echo $isAllOffers ? ' is-active' : ''; ?>" type="button" data-promotion-filter="<?php echo esc_attr($categoryKey); ?>" aria-pressed="<?php echo $isAllOffers ? 'true' : 'false'; ?>"><?php echo esc_html($categoryName); ?></button>
+                                <?php $isSelected = $categoryKey === $selectedCategory; ?>
+                                <button class="promotion-filter<?php echo $isSelected ? ' is-active' : ''; ?>" type="button" data-promotion-filter="<?php echo esc_attr($categoryKey); ?>" aria-pressed="<?php echo $isSelected ? 'true' : 'false'; ?>"><?php echo esc_html(Site_Language::text($categoryName)); ?></button>
                             <?php endforeach; ?>
                         </div>
 
+                        <?php if (count($promotionCards) > 1) : ?>
+                            <div class="promotion-sort">
+                                <label for="promotion-sort"><?php esc_html_e('Sort by', 'kampachi-native'); ?></label>
+                                <select id="promotion-sort">
+                                    <option value=""><?php esc_html_e('Default order', 'kampachi-native'); ?></option>
+                                    <option value="newest"><?php esc_html_e('Newest to oldest', 'kampachi-native'); ?></option>
+                                    <option value="oldest"><?php esc_html_e('Oldest to newest', 'kampachi-native'); ?></option>
+                                    <option value="title-asc"><?php esc_html_e('A to Z', 'kampachi-native'); ?></option>
+                                    <option value="title-desc"><?php esc_html_e('Z to A', 'kampachi-native'); ?></option>
+                                </select>
+                            </div>
+                        <?php endif; ?>
                     </div>
 
                     <div class="promotion-grid">
                         <?php foreach ($promotionCards as $promotionCard) : ?>
-                            <article class="promotion-card" data-promotion-category="<?php echo esc_attr($promotionCard['categories']); ?>" id="promotion-<?php echo esc_attr((string) $promotionCard['id']); ?>">
-                                <div class="promotion-card-image">
-                                    <?php if ($promotionCard['image'] !== '') : ?>
-                                        <img src="<?php echo esc_url($promotionCard['image']); ?>" alt="<?php echo esc_attr($promotionCard['title']); ?>" loading="lazy" decoding="async">
-                                    <?php else : ?>
-                                        <span class="promotion-card-placeholder" aria-hidden="true"></span>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="promotion-card-body">
-                                    <h2><?php echo esc_html($promotionCard['title']); ?></h2>
-                                    <?php if ($promotionCard['description'] !== '') : ?>
-                                        <p class="promotion-card-description"><?php echo esc_html($promotionCard['description']); ?></p>
-                                    <?php endif; ?>
-                                    <a class="kc-discover kc-discover--card" href="<?php echo esc_url($promotionCard['url']); ?>" aria-label="<?php echo esc_attr('Discover ' . $promotionCard['title']); ?>"><?php echo esc_html(kampachi_native_label('discover')); ?></a>
-                                </div>
+                            <article
+                                class="promotion-card"
+                                id="promotion-<?php echo esc_attr((string) $promotionCard['id']); ?>"
+                                data-promotion-category="<?php echo esc_attr($promotionCard['categories']); ?>"
+                                data-promotion-date="<?php echo esc_attr($promotionCard['date']); ?>"
+                                data-promotion-title="<?php echo esc_attr($promotionCard['title']); ?>"
+                            >
+                                <a
+                                    class="promotion-card-link"
+                                    href="<?php echo esc_url($promotionCard['url']); ?>"
+                                    aria-label="<?php echo esc_attr(kampachi_native_label('discover') . ' ' . $promotionCard['title']); ?>"
+                                >
+                                    <div class="promotion-card-image">
+                                        <?php if ($promotionCard['image'] !== '') : ?>
+                                            <img src="<?php echo esc_url($promotionCard['image']); ?>" alt="<?php echo esc_attr($promotionCard['title']); ?>" loading="lazy" decoding="async">
+                                        <?php else : ?>
+                                            <span class="promotion-card-placeholder" aria-hidden="true"></span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="promotion-card-body">
+                                        <h2><?php echo esc_html($promotionCard['title']); ?></h2>
+                                        <?php if ($promotionCard['description'] !== '') : ?>
+                                            <p class="promotion-card-description"><?php echo esc_html($promotionCard['description']); ?></p>
+                                        <?php endif; ?>
+                                        <span class="kc-discover kc-discover--card"><?php echo esc_html(kampachi_native_label('discover')); ?></span>
+                                    </div>
+                                </a>
                             </article>
                         <?php endforeach; ?>
                     </div>
-                    <p class="promotion-empty-state" role="status"<?php echo $promotionCards !== [] ? ' hidden' : ''; ?>>No offers are currently available.</p>
+                    <p class="promotion-empty-state" role="status"<?php echo $promotionCards !== [] ? ' hidden' : ''; ?>><?php esc_html_e('No offers are currently available.', 'kampachi-native'); ?></p>
 
                     <nav class="promotion-pagination" aria-label="Promotion pages">
-                        <button class="content-button content-button--outline promotion-page-button" type="button" data-page-previous aria-label="Previous page">Previous</button>
+                        <button class="content-button content-button--outline promotion-page-button" type="button" data-page-previous aria-label="<?php esc_attr_e('Previous', 'kampachi-native'); ?>"><?php esc_html_e('Previous', 'kampachi-native'); ?></button>
                         <div class="promotion-page-list" aria-label="Select a page"></div>
-                        <button class="content-button content-button--outline promotion-page-button" type="button" data-page-next aria-label="Next page">Next <span aria-hidden="true">→</span></button>
+                        <button class="content-button content-button--outline promotion-page-button" type="button" data-page-next aria-label="<?php esc_attr_e('Next', 'kampachi-native'); ?>"><?php esc_html_e('Next', 'kampachi-native'); ?> <span aria-hidden="true">→</span></button>
                     </nav>
                 </div>
             </section>
@@ -1723,9 +1791,12 @@ if (class_exists(OffersLanding::class)) {
         'use strict';
 
         const promotionFilters = document.querySelectorAll('[data-promotion-filter]');
+        const headerCategoryLinks = document.querySelectorAll('[data-offer-category-link]');
         const promotionFilterCounts = document.querySelectorAll('[data-promotion-filter-count]');
         const promotionCards = Array.from(document.querySelectorAll('[data-promotion-category]'));
         const promotionGrid = document.querySelector('.promotion-grid');
+        const promotionSort = document.querySelector('#promotion-sort');
+        const promotionToolbar = document.querySelector('.promotion-toolbar');
         const promotionCount = document.querySelector('#promotion-count');
         const promotionEmptyState = document.querySelector('.promotion-empty-state');
         const promotionPagination = document.querySelector('.promotion-pagination');
@@ -1733,19 +1804,51 @@ if (class_exists(OffersLanding::class)) {
         const previousPageButton = document.querySelector('[data-page-previous]');
         const nextPageButton = document.querySelector('[data-page-next]');
         const promotionPageSize = 6;
-        let selectedPromotionCategory = 'all';
+        const titleOrder = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'});
+        const sortOptions = new Map([
+            ['newest', (a, b) => b.dataset.promotionDate.localeCompare(a.dataset.promotionDate)],
+            ['oldest', (a, b) => a.dataset.promotionDate.localeCompare(b.dataset.promotionDate)],
+            ['title-asc', (a, b) => titleOrder.compare(a.dataset.promotionTitle, b.dataset.promotionTitle)],
+            ['title-desc', (a, b) => titleOrder.compare(b.dataset.promotionTitle, a.dataset.promotionTitle)],
+        ]);
+        let orderedPromotions = promotionCards;
+        let selectedPromotionCategory = document.querySelector('[data-promotion-filter][aria-pressed="true"]')
+            ?.dataset.promotionFilter ?? 'all';
         let currentPromotionPage = 1;
 
         function getFilteredPromotions() {
-            return promotionCards.filter((card) => (
+            return orderedPromotions.filter((card) => (
                 selectedPromotionCategory === 'all'
                 || card.dataset.promotionCategory.split(/\s+/).includes(selectedPromotionCategory)
             ));
         }
 
-        function scrollToPromotionGrid() {
+        function applyPromotionSort() {
+            const sort = promotionSort.value;
+            const compare = sortOptions.get(sort);
+            orderedPromotions = compare ? [...promotionCards].sort(compare) : promotionCards;
+            promotionGrid.append(...orderedPromotions);
+            currentPromotionPage = 1;
+
+            const updateSortParameter = (url) => {
+                if (compare) {
+                    url.searchParams.set('offer_sort', sort);
+                } else {
+                    url.searchParams.delete('offer_sort');
+                }
+
+                return url;
+            };
+
+            window.history.replaceState(null, '', updateSortParameter(new URL(window.location.href)));
+            headerCategoryLinks.forEach((link) => {
+                link.href = updateSortParameter(new URL(link.href)).href;
+            });
+        }
+
+        function scrollToPromotionFilters() {
             const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            promotionGrid.scrollIntoView({
+            promotionToolbar.scrollIntoView({
                 behavior: reduceMotion ? 'auto' : 'smooth',
                 block: 'start',
             });
@@ -1771,7 +1874,7 @@ if (class_exists(OffersLanding::class)) {
                 pageButton.addEventListener('click', () => {
                     currentPromotionPage = page;
                     renderPromotions();
-                    scrollToPromotionGrid();
+                    scrollToPromotionFilters();
                 });
                 promotionPageList.append(pageButton);
             }
@@ -1823,8 +1926,23 @@ if (class_exists(OffersLanding::class)) {
                     button.setAttribute('aria-pressed', String(isSelected));
                 });
 
+                headerCategoryLinks.forEach((link) => {
+                    if (link.dataset.offerCategoryLink === selectedPromotionCategory) {
+                        link.setAttribute('aria-current', 'true');
+                    } else {
+                        link.removeAttribute('aria-current');
+                    }
+                });
+
+                const url = new URL(window.location.href);
+                if (selectedPromotionCategory === 'all') {
+                    url.searchParams.delete('offer_category');
+                } else {
+                    url.searchParams.set('offer_category', selectedPromotionCategory);
+                }
+                window.history.replaceState(null, '', url);
+
                 renderPromotions();
-                scrollToPromotionGrid();
             });
         });
 
@@ -1832,7 +1950,7 @@ if (class_exists(OffersLanding::class)) {
             if (currentPromotionPage > 1) {
                 currentPromotionPage -= 1;
                 renderPromotions();
-                scrollToPromotionGrid();
+                scrollToPromotionFilters();
             }
         });
 
@@ -1842,9 +1960,22 @@ if (class_exists(OffersLanding::class)) {
             if (currentPromotionPage < totalPages) {
                 currentPromotionPage += 1;
                 renderPromotions();
-                scrollToPromotionGrid();
+                scrollToPromotionFilters();
             }
         });
+
+        if (promotionSort) {
+            const initialSort = new URL(window.location.href).searchParams.get('offer_sort');
+            if (sortOptions.has(initialSort)) {
+                promotionSort.value = initialSort;
+                applyPromotionSort();
+            }
+
+            promotionSort.addEventListener('change', () => {
+                applyPromotionSort();
+                renderPromotions();
+            });
+        }
 
         renderPromotions();
     

@@ -17,11 +17,16 @@ abstract class CollectionLanding
     protected const KEY = '';
     protected const TITLE = '';
     protected const ITEMS_LABEL = '';
+    protected const ITEMS_TITLE = 'Dynamic Items';
+    protected const ITEMS_HELP = '';
+    protected const HERO_TITLE = 'Hero';
     protected const POST_TYPE = '';
     protected const PAGE_SLUG = '';
     protected const PAGE_TITLE = '';
     protected const TAXONOMY = '';
     protected const HAS_ARCHIVE = false;
+    protected const HIGHLIGHT_META = '';
+    protected const HAS_BODY_EDITOR = false;
 
     private static function action(): string
     {
@@ -77,7 +82,7 @@ abstract class CollectionLanding
 
     protected static function page(): ?WP_Post
     {
-        $page = get_page_by_path(static::PAGE_SLUG, OBJECT, 'page');
+        $page = Kampachi_Landings::page(static::PAGE_SLUG);
 
         return $page instanceof WP_Post && $page->post_status !== 'trash' ? $page : null;
     }
@@ -97,11 +102,8 @@ abstract class CollectionLanding
             return [];
         }
 
-        $settings = get_post_meta($pageId, self::metaKey(), true);
-        if (! is_array($settings)) {
-            $source = absint(get_post_meta($pageId, '_kc_translation_of', true));
-            $settings = $source > 0 ? get_post_meta($source, self::metaKey(), true) : [];
-        }
+        $source = absint(get_post_meta($pageId, '_kc_translation_of', true));
+        $settings = get_post_meta($source ?: $pageId, self::metaKey(), true);
 
         return is_array($settings) ? $settings : [];
     }
@@ -147,7 +149,7 @@ abstract class CollectionLanding
     public static function orderCategories(int $pageId, array $categories): array
     {
         asort($categories, SORT_NATURAL | SORT_FLAG_CASE);
-        $categories = ['all' => 'All Offers'] + $categories;
+        $categories = ['all' => __('Overview', 'kampachi-cms')] + $categories;
         $settings = self::settings($pageId);
         $order = self::categoryKeys($settings['categories'] ?? []);
 
@@ -178,7 +180,7 @@ abstract class CollectionLanding
             );
         }
 
-        $page = self::page();
+        $page = \Kampachi_Translations::dashboard_page(self::page(), $_GET['kc_language'] ?? null);
         $canEdit = $page !== null && current_user_can('edit_post', $page->ID);
         echo '<div class="wrap kc-home-admin kc-shared-admin kc-collection-landing">';
         echo '<header class="kc-page-header"><h1>' . esc_html(static::TITLE) . '</h1>';
@@ -187,6 +189,10 @@ abstract class CollectionLanding
             echo '<a class="button kc-view-site" href="' . esc_url($url) . '" target="_blank" rel="noopener">';
             echo $page->post_status === 'publish' ? 'View landing page' : 'Preview landing page';
             echo '</a>';
+            if (static::HAS_BODY_EDITOR) {
+                echo '<a class="button" href="' . esc_url(get_edit_post_link($page->ID, 'raw') ?: '') . '">'
+                    . esc_html__('Edit full page content', 'kampachi-cms') . '</a>';
+            }
         }
         echo '</header>';
 
@@ -206,26 +212,34 @@ abstract class CollectionLanding
             echo '<div class="notice notice-success is-dismissible"><p>' . esc_html(static::TITLE) . ' saved.</p></div>';
         }
 
+        \Kampachi_Translations::render_tabs($page, static::adminUrl());
+
         echo '<nav class="kc-section-nav" aria-label="' . esc_attr(static::TITLE . ' sections') . '">';
         $sections = [
-            'hero' => 'Hero',
+            'hero' => static::HERO_TITLE,
             'introduction' => 'Introduction',
-            'items' => 'Dynamic Items',
+            'items' => static::ITEMS_TITLE,
             'seo' => 'SEO & Social Sharing',
         ];
+        if (\Kampachi_Translations::post_language($page) !== 'en') {
+            unset($sections['items']);
+        }
         foreach ($sections as $id => $label) {
             echo '<a href="#kc-collection-' . esc_attr($id) . '">' . esc_html($label) . '</a>';
         }
         echo '</nav><form action="' . esc_url(admin_url('admin-post.php')) . '" method="post" data-kc-collection-landing>';
         echo '<input type="hidden" name="action" value="' . esc_attr(self::action()) . '">';
         wp_nonce_field(self::action());
+        \Kampachi_Translations::render_dashboard_language($page);
 
-        echo '<section id="kc-collection-hero" class="kc-panel"><h2>Hero</h2>';
+        echo '<section id="kc-collection-hero" class="kc-panel"><h2>' . esc_html(static::HERO_TITLE) . '</h2>';
         static::renderHero($page);
         echo '</section>';
 
-        self::renderIntroduction($page->ID);
-        self::renderItems($page->ID);
+        self::renderIntroduction($page);
+        if (\Kampachi_Translations::post_language($page) === 'en') {
+            self::renderItems($page->ID);
+        }
         self::renderSeo($page);
         echo '<div class="kc-save-bar"><strong>' . esc_html(static::TITLE) . '</strong>';
         echo '<button type="submit" class="button button-primary">Save Landing Page</button></div></form></div>';
@@ -283,7 +297,7 @@ abstract class CollectionLanding
         check_admin_referer(self::createAction());
         if (self::page() === null) {
             $result = wp_insert_post([
-                'post_type' => 'page',
+                'post_type' => Kampachi_Landings::POST_TYPE,
                 'post_status' => 'publish',
                 'post_name' => static::PAGE_SLUG,
                 'post_title' => static::PAGE_TITLE,
@@ -293,7 +307,7 @@ abstract class CollectionLanding
             }
         }
 
-        wp_safe_redirect(self::adminUrl());
+        wp_safe_redirect(static::adminUrl());
         exit;
     }
 
@@ -302,8 +316,9 @@ abstract class CollectionLanding
         return static::ITEMS_LABEL !== '' ? static::ITEMS_LABEL : static::KEY;
     }
 
-    private static function renderIntroduction(int $pageId): void
+    private static function renderIntroduction(WP_Post $page): void
     {
+        $pageId = $page->ID;
         $title = (string) get_post_meta($pageId, '_kampachi_intro_title', true);
         $subtitle = (string) get_post_meta($pageId, '_kampachi_intro_subtitle', true);
         $body = (string) get_post_meta($pageId, '_kampachi_intro_description', true);
@@ -314,13 +329,39 @@ abstract class CollectionLanding
         echo '<div class="kc-field"><label class="kc-label" for="kc-collection-subheading">Subheading</label>';
         echo '<textarea class="widefat" id="kc-collection-subheading" name="kampachi_landing[intro_subtitle]" rows="2">'
             . esc_textarea($subtitle) . '</textarea></div>';
-        echo '<div class="kc-field"><label class="kc-label" for="kc_collection_intro_body">Introduction Body</label>';
-        wp_editor($body, 'kc_collection_intro_body', [
-            'textarea_name' => 'kampachi_landing[intro_description]',
+
+        if (static::HAS_BODY_EDITOR) {
+            if (trim($body) !== '') {
+                self::renderIntroEditor(
+                    $body,
+                    'kc_collection_intro_summary',
+                    'intro_description',
+                    __('Introduction Summary', 'kampachi-cms')
+                );
+            }
+            echo '<input type="hidden" name="kampachi_landing[page_content_version]" value="'
+                . esc_attr(hash('sha256', $page->post_content)) . '">';
+        }
+
+        self::renderIntroEditor(
+            static::HAS_BODY_EDITOR ? $page->post_content : $body,
+            'kc_collection_intro_body',
+            static::HAS_BODY_EDITOR ? 'page_content' : 'intro_description',
+            __('Introduction Body', 'kampachi-cms')
+        );
+        echo '</section>';
+    }
+
+    private static function renderIntroEditor(string $body, string $id, string $field, string $label): void
+    {
+        echo '<div class="kc-field"><label class="kc-label" for="' . esc_attr($id) . '">'
+            . esc_html($label) . '</label>';
+        wp_editor($body, $id, [
+            'textarea_name' => 'kampachi_landing[' . $field . ']',
             'textarea_rows' => 7,
             'media_buttons' => current_user_can('upload_files'),
         ]);
-        echo '</div></section>';
+        echo '</div>';
     }
 
     private static function renderItems(int $pageId): void
@@ -331,10 +372,12 @@ abstract class CollectionLanding
         $ids = array_map(static fn (WP_Post $post): int => $post->ID, $posts);
         $hidden = array_intersect(self::ids($settings['hidden'] ?? []), $ids);
 
-        echo '<section id="kc-collection-items" class="kc-panel"><h2>Dynamic Items</h2>';
+        echo '<section id="kc-collection-items" class="kc-panel"><h2>' . esc_html(static::ITEMS_TITLE) . '</h2>';
         $itemsLabel = self::itemsLabel();
-        echo '<p>Drag ' . esc_html($itemsLabel) . ' to change their order. Clear Show to hide an item on this landing page.</p>';
-        $fields = ['order' => $ids, 'hidden' => $hidden];
+        $help = static::ITEMS_HELP ?: 'Drag ' . $itemsLabel
+            . ' to change their order. Clear Show to hide an item on this landing page.';
+        echo '<p>' . esc_html($help) . '</p>';
+        $fields = ['order' => $ids, 'hidden' => $hidden] + static::extraItemFields();
         if ($categories !== []) {
             $fields['categories'] = array_keys($categories);
         }
@@ -355,6 +398,24 @@ abstract class CollectionLanding
         }
         echo '</ul><p role="status" data-kc-collection-empty' . ($posts === [] ? '' : ' hidden')
             . '>No ' . esc_html($itemsLabel) . ' match this view.</p></section>';
+    }
+
+    /** @return array<string, array<int, int|string>> */
+    protected static function extraItemFields(): array
+    {
+        return static::HIGHLIGHT_META !== '' ? ['highlight_changes' => []] : [];
+    }
+
+    protected static function renderItemControls(WP_Post $post): void
+    {
+        if (static::HIGHLIGHT_META === '') {
+            return;
+        }
+
+        echo '<label><input type="checkbox" data-kc-collection-highlight'
+            . checked(static::isHighlight($post->ID), true, false)
+            . disabled(! current_user_can('edit_post', $post->ID), true, false)
+            . ' aria-label="' . esc_attr('Highlight ' . get_the_title($post)) . '"> Highlight</label>';
     }
 
     /** @param array<string, string> $categories */
@@ -407,8 +468,10 @@ abstract class CollectionLanding
         self::reorderControls($title);
         echo '<div class="kc-collection-landing-post-label"><strong>' . esc_html($title) . '</strong>';
         echo '<span class="description">' . esc_html(implode(', ', $names)) . '</span></div>';
-        echo '<label><input type="checkbox" data-kc-collection-visible' . checked(! $hidden, true, false)
-            . ' aria-label="' . esc_attr('Show ' . $title) . '"> Show</label></li>';
+        echo '<div class="kc-collection-item-options"><label><input type="checkbox" data-kc-collection-visible'
+            . checked(! $hidden, true, false) . ' aria-label="' . esc_attr('Show ' . $title) . '"> Show</label>';
+        static::renderItemControls($post);
+        echo '</div></li>';
     }
 
     private static function renderSeo(WP_Post $page): void
@@ -430,7 +493,8 @@ abstract class CollectionLanding
 
     public static function save(): void
     {
-        $page = self::page();
+        check_admin_referer(self::action());
+        $page = \Kampachi_Translations::dashboard_page(self::page(), $_POST['kc_language'] ?? null);
         if ($page === null || ! current_user_can('edit_pages') || ! current_user_can('edit_post', $page->ID)) {
             wp_die(
                 esc_html__('You do not have permission to save this landing page.', 'kampachi-cms'),
@@ -439,21 +503,47 @@ abstract class CollectionLanding
             );
         }
 
-        check_admin_referer(self::action());
         $landing = isset($_POST['kampachi_landing']) && is_array($_POST['kampachi_landing'])
             ? wp_unslash($_POST['kampachi_landing'])
             : [];
+        if (static::HAS_BODY_EDITOR) {
+            self::savePageContent($page, $landing);
+        }
         static::saveLandingFields($page, $landing);
         Seo::savePost($page->ID, $page);
 
         $input = $_POST[self::inputName()] ?? null;
         $raw = is_array($input) ? wp_unslash($input) : [];
-        if ($raw !== []) {
+        if ($raw !== [] && \Kampachi_Translations::post_language($page) === 'en') {
             self::saveItems($page->ID, $raw);
         }
 
-        wp_safe_redirect(add_query_arg('updated', '1', self::adminUrl()));
+        \Kampachi_Translations::on_save($page->ID, $page);
+        $url = \Kampachi_Translations::dashboard_url($page, static::adminUrl());
+        wp_safe_redirect(add_query_arg('updated', '1', $url));
         exit;
+    }
+
+    private static function savePageContent(WP_Post $page, array $landing): void
+    {
+        $content = $landing['page_content'] ?? null;
+        $version = $landing['page_content_version'] ?? null;
+        if (! is_string($content) || $content === $page->post_content || hash('sha256', $content) === $version) {
+            return;
+        }
+
+        if (hash('sha256', $page->post_content) !== $version) {
+            wp_die(
+                esc_html__('The page content has changed. Reload the landing editor before saving it again.', 'kampachi-cms'),
+                '',
+                ['response' => 409]
+            );
+        }
+
+        $updated = wp_update_post(wp_slash(['ID' => $page->ID, 'post_content' => $content]), true);
+        if (is_wp_error($updated)) {
+            wp_die(esc_html($updated->get_error_message()));
+        }
     }
 
     protected static function saveLandingFields(WP_Post $page, array $landing): void
@@ -489,6 +579,37 @@ abstract class CollectionLanding
             $settings['image'] = $image > 0 && wp_attachment_is_image($image) ? $image : 0;
         }
         update_post_meta($pageId, self::metaKey(), $settings);
+        static::saveItemControls($raw, $eligible);
+    }
+
+    /** @param list<int> $eligible */
+    protected static function saveItemControls(array $raw, array $eligible): void
+    {
+        $changes = $raw['highlight_changes'] ?? null;
+        if (static::HIGHLIGHT_META === '' || ! is_string($changes) || $changes === '') {
+            return;
+        }
+
+        $allowed = array_fill_keys($eligible, true);
+        foreach (explode(',', $changes) as $change) {
+            if (! preg_match('/^([1-9]\d*):([01])$/D', $change, $match)) {
+                continue;
+            }
+
+            $postId = (int) $match[1];
+            if (isset($allowed[$postId]) && current_user_can('edit_post', $postId)) {
+                if ($match[2] === '1') {
+                    update_post_meta($postId, static::HIGHLIGHT_META, '1');
+                } else {
+                    delete_post_meta($postId, static::HIGHLIGHT_META);
+                }
+            }
+        }
+    }
+
+    public static function isHighlight(int $postId): bool
+    {
+        return static::HIGHLIGHT_META !== '' && get_post_meta($postId, static::HIGHLIGHT_META, true) === '1';
     }
 
     /** @return list<int> */
@@ -525,7 +646,7 @@ abstract class CollectionLanding
             return $page !== null && $page->post_status === 'publish' ? $page->ID : 0;
         }
 
-        $post = is_singular('page') ? get_queried_object() : null;
+        $post = is_singular(['page', Kampachi_Landings::POST_TYPE]) ? get_queried_object() : null;
         if (! $post instanceof WP_Post) {
             return 0;
         }

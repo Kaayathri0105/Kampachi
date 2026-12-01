@@ -3,6 +3,8 @@
 
 declare(strict_types=1);
 
+use Kampachi\Native\Site_Language;
+
 use Kampachi\Native\Homepage_Content;
 
 $offers = Homepage_Content::posts($kampachiHome + ['offer_ids' => []], 'offer_ids', 'kc_offer');
@@ -43,20 +45,27 @@ $perView = Homepage_Content::items_per_view(
                     <?php
                     $imageUrl = Homepage_Content::image($offer->ID, 'offer');
                     $description = get_the_excerpt($offer);
+                    $discover = kampachi_native_label('discover');
                     ?>
-                    <article class="experience-card"<?php echo $index >= $perView ? ' hidden' : ''; ?>>
+                    <article class="experience-card kc-linked-card"<?php echo $index >= $perView ? ' hidden' : ''; ?>>
                         <?php if ($imageUrl !== '') : ?>
                             <img src="<?php echo esc_url($imageUrl); ?>" alt="<?php echo esc_attr($offer->post_title); ?>" loading="lazy" decoding="async">
                         <?php endif; ?>
                         <h3><?php echo esc_html($offer->post_title); ?></h3>
                         <p><?php echo esc_html(wp_strip_all_tags($description)); ?></p>
-                        <a class="kc-discover" href="<?php echo esc_url(get_permalink($offer)); ?>"><?php echo esc_html(kampachi_native_label('discover')); ?></a>
+                        <a class="kc-discover kc-linked-card-link" href="<?php echo esc_url(get_permalink($offer)); ?>"
+                            aria-label="<?php echo esc_attr($discover . ' ' . get_the_title($offer)); ?>">
+                            <?php echo esc_html($discover); ?>
+                        </a>
                     </article>
                 <?php endforeach; ?>
             </div>
         </div>
-        <div class="view-all-wrap">
-            <a class="experience-card-link view-all-button" href="<?php echo esc_url(home_url('/promotion/')); ?>"><?php echo esc_html(kampachi_native_label('more')); ?> <span aria-hidden="true">↗</span></a>
-        </div>
+        <?php $offersUrl = Site_Language::url(home_url('/promotion/')); ?>
+        <?php if ($offersUrl !== '') : ?>
+            <div class="view-all-wrap">
+                <a class="view-all-button" href="<?php echo esc_url($offersUrl); ?>"><?php echo esc_html(kampachi_native_label('more')); ?></a>
+            </div>
+        <?php endif; ?>
     </div>
 </section>

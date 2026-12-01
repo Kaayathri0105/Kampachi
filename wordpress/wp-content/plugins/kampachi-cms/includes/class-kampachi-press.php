@@ -92,6 +92,13 @@ final class Press
         }
     }
 
+    public static function originalUrl(int $postId): string
+    {
+        $url = get_post_meta($postId, '_kampachi_press_source_url', true);
+
+        return is_string($url) ? self::sourceUrl($url) : '';
+    }
+
     private static function sourceUrl(string $value): string
     {
         $url = esc_url_raw($value, ['https', 'http']);

@@ -8,6 +8,7 @@ if (! defined('ABSPATH')) {
 
 require_once __DIR__ . '/class-kampachi-header-editor.php';
 require_once __DIR__ . '/class-kampachi-footer-navigation.php';
+require_once __DIR__ . '/class-kampachi-shell-translations.php';
 
 /**
  * Editable header, footer and enquiry delivery settings.
@@ -18,7 +19,6 @@ final class Kampachi_Shell_Settings
         'header' => [
             'header_logo_id' => ['Header logo', 'image'],
             'reservation_label' => ['CTA button title (Reservation)', 'text'],
-            'reservation_japanese' => ['CTA Japanese caption (optional)', 'text'],
             'reservation_enabled' => ['Show CTA button', 'checkbox'],
         ],
         'footer' => [
@@ -31,12 +31,14 @@ final class Kampachi_Shell_Settings
             'contact_email' => ['Public contact email', 'email'],
             'contact_phone' => ['Public telephone', 'text'],
             'footer_cta_text' => ['Enquiry button text', 'text'],
-            'footer_cta_url' => ['Enquiry button URL (optional)', 'url'],
+            'footer_cta_url' => ['Fallback link if the enquiry form is unavailable (optional)', 'url'],
             'footer_company' => ['Copyright company name', 'text'],
             'instagram_url' => ['Instagram URL', 'url'],
             'facebook_url' => ['Facebook URL', 'url'],
             'youtube_url' => ['YouTube URL', 'url'],
             'tiktok_url' => ['TikTok URL', 'url'],
+            'xiaohongshu_url' => ['Xiaohongshu (XHS) URL', 'url'],
+            'dianping_url' => ['Dianping URL', 'url'],
         ],
         'enquiry' => [
             'enquiry_recipients' => ['Send enquiries to (comma-separated email addresses)', 'emails'],
@@ -49,7 +51,6 @@ final class Kampachi_Shell_Settings
         add_action('admin_menu', [self::class, 'menus'], 45);
         add_action('admin_post_kc_save_shell_settings', [self::class, 'save']);
         add_action('admin_enqueue_scripts', [self::class, 'assets']);
-        add_action('init', [Kampachi_Header_Editor::class, 'migrate_japanese_labels'], 20);
         add_action('admin_post_kc_send_enquiry', [self::class, 'send_enquiry']);
         add_action('admin_post_nopriv_kc_send_enquiry', [self::class, 'send_enquiry']);
     }
@@ -75,6 +76,13 @@ final class Kampachi_Shell_Settings
             return;
         }
         wp_enqueue_media();
+        $languageStyles = dirname(__DIR__) . '/assets/post-translation-tabs.css';
+        wp_enqueue_style(
+            'kc-post-translation-tabs',
+            plugins_url('../assets/post-translation-tabs.css', __FILE__),
+            [],
+            (string) filemtime($languageStyles)
+        );
         if (str_contains($hook, 'kampachi-header')) {
             wp_enqueue_script('jquery-ui-sortable');
             wp_enqueue_style('kc-header-admin', plugins_url('../assets/header-admin.css', __FILE__), [], (string) filemtime(dirname(__DIR__) . '/assets/header-admin.css'));
@@ -101,22 +109,38 @@ final class Kampachi_Shell_Settings
             wp_die(esc_html__('You do not have permission to edit these settings.'), '', ['response' => 403]);
         }
         $headings = ['header' => 'Header', 'footer' => 'Footer', 'enquiry' => 'Enquiry Email'];
+        $language = Kampachi_Shell_Translations::language($group, $_GET['kc_language'] ?? 'en') ?? 'en';
+        $url = self::admin_url_for($group);
         echo '<div class="wrap kc-home-admin kc-shared-admin kc-settings-admin"><h1>Kampachi ' . esc_html($headings[$group]) . ' Settings</h1>';
         if (isset($_GET['updated']) && $_GET['updated'] === '1') {
             echo '<div class="notice notice-success is-dismissible"><p>Settings saved.</p></div>';
         }
-        if ($group === 'header') {
+        Kampachi_Shell_Translations::render_tabs($group, $language, $url);
+        if ($language === 'en' && $group === 'header') {
             echo '<p>Manage all header content here. The navigation and reservation outlet links below replace the old menu and automatic booking dropdown after saving.</p>';
-        } elseif ($group === 'footer') {
+        } elseif ($language === 'en' && $group === 'footer') {
             echo '<p>Manage the footer content and page links here. Add pages and arrange them in Footer Pages &amp; Links below. Changes apply to every page using the shared footer.</p>';
-        } else {
-            echo '<p>Enquiries from the Contact Us form will be emailed to these addresses. This setting does not control job application emails.</p>';
+        } elseif ($group === 'enquiry') {
+            echo '<p>Enquiries from the footer and Contact Us forms will be emailed to these addresses. This setting does not control job application emails.</p>';
             echo '<p>WordPress email delivery requires a functioning mail service (for example, configured SMTP). Form submissions are not stored by this module.</p>';
         }
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
         echo '<input type="hidden" name="action" value="kc_save_shell_settings">';
         echo '<input type="hidden" name="group" value="' . esc_attr($group) . '">';
-        wp_nonce_field('kc_save_shell_' . $group, 'kc_shell_nonce');
+        echo '<input type="hidden" name="kc_language" value="' . esc_attr($language) . '">';
+        wp_nonce_field(self::nonce_action($group, $language), 'kc_shell_nonce');
+        if ($language === 'en') {
+            self::render_settings($group);
+        } else {
+            Kampachi_Shell_Translations::render_fields($group, $language);
+        }
+        echo '<div class="kc-save-bar"><span><strong>' . esc_html($headings[$group]) . ' settings</strong><small>Save to publish your changes.</small></span>';
+        submit_button('Save ' . $headings[$group] . ' Settings');
+        echo '</div></form></div>';
+    }
+
+    private static function render_settings(string $group): void
+    {
         if ($group === 'header') {
             echo '<section class="kc-header-section"><h2><span class="kc-section-number">01</span> Header Logo</h2>';
         }
@@ -159,9 +183,6 @@ final class Kampachi_Shell_Settings
         } elseif ($group === 'footer') {
             \Kampachi\CMS\FooterNavigation::renderEditor();
         }
-        echo '<div class="kc-save-bar"><span><strong>' . esc_html($headings[$group]) . ' settings</strong><small>Save to publish your changes.</small></span>';
-        submit_button('Save ' . $headings[$group] . ' Settings');
-        echo '</div></form></div>';
     }
 
     public static function save(): void
@@ -174,8 +195,17 @@ final class Kampachi_Shell_Settings
         if (! isset(self::GROUPS[$group])) {
             wp_die('Unknown settings group.', '', ['response' => 400]);
         }
-        check_admin_referer('kc_save_shell_' . $group, 'kc_shell_nonce');
+        $language = Kampachi_Shell_Translations::language($group, $_POST['kc_language'] ?? 'en');
+        if ($language === null) {
+            wp_die('Unknown settings language.', '', ['response' => 400]);
+        }
+        check_admin_referer(self::nonce_action($group, $language), 'kc_shell_nonce');
         $raw = isset($_POST['settings']) && is_array($_POST['settings']) ? wp_unslash($_POST['settings']) : [];
+        if ($language !== 'en') {
+            Kampachi_Shell_Translations::save($group, $language, $raw);
+            wp_safe_redirect(add_query_arg(['updated' => '1', 'kc_language' => $language], self::admin_url_for($group)));
+            exit;
+        }
         $settings = get_option('kampachi_cms_settings', []);
         $settings = is_array($settings) ? $settings : [];
         foreach (self::GROUPS[$group] as $key => [, $type]) {
@@ -202,13 +232,24 @@ final class Kampachi_Shell_Settings
             $settings['footer_nav_items'] = \Kampachi\CMS\FooterNavigation::sanitizeItems(wp_unslash($links));
         }
         update_option('kampachi_cms_settings', $settings, false);
-        $url = match ($group) {
+        wp_safe_redirect(add_query_arg('updated', '1', self::admin_url_for($group)));
+        exit;
+    }
+
+    private static function admin_url_for(string $group): string
+    {
+        $page = match ($group) {
             'header' => 'kampachi-header',
             'footer' => 'kampachi-footer',
             default => 'kampachi-enquiries',
         };
-        wp_safe_redirect(admin_url('admin.php?page=' . $url . '&updated=1'));
-        exit;
+
+        return admin_url('admin.php?page=' . $page);
+    }
+
+    private static function nonce_action(string $group, string $language): string
+    {
+        return 'kc_save_shell_' . $group . ($language === 'en' ? '' : '_' . $language);
     }
 
     private static function verified_image(string $value): string
@@ -241,9 +282,18 @@ final class Kampachi_Shell_Settings
 
     public static function send_enquiry(): void
     {
+        $fromFooter = ($_POST['kc_enquiry_source'] ?? null) === 'footer';
         $return = home_url('/contact-us/');
-        $redirect = static function (string $state) use ($return): void {
-            wp_safe_redirect(add_query_arg('enquiry', $state, $return), 303);
+        $statusKey = 'enquiry';
+        if ($fromFooter) {
+            $referer = wp_get_referer();
+            if ($referer !== false) {
+                $return = explode('#', $referer, 2)[0] . '#footer-enquiry';
+                $statusKey = 'footer_enquiry';
+            }
+        }
+        $redirect = static function (string $state) use ($return, $statusKey): void {
+            wp_safe_redirect(add_query_arg($statusKey, $state, $return), 303);
             exit;
         };
         if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) !== 'POST') {
@@ -263,12 +313,16 @@ final class Kampachi_Shell_Settings
             $redirect('limited');
         }
         set_transient($fingerprint, $count + 1, HOUR_IN_SECONDS);
-        $name = isset($_POST['name']) && is_string($_POST['name']) ? sanitize_text_field(wp_unslash($_POST['name'])) : '';
+        $name = self::enquiry_name($fromFooter);
+        $telephone = $fromFooter ? self::enquiry_text('telephone') : '';
         $email = isset($_POST['email']) && is_string($_POST['email']) ? sanitize_email(wp_unslash($_POST['email'])) : '';
-        $subject = isset($_POST['subject']) && is_string($_POST['subject']) ? sanitize_text_field(wp_unslash($_POST['subject'])) : '';
+        $subject = self::enquiry_text('subject');
         $message = isset($_POST['message']) && is_string($_POST['message']) ? sanitize_textarea_field(wp_unslash($_POST['message'])) : '';
-        if ($name === '' || strlen($name) > 120 || ! is_email($email)
-            || $subject === '' || strlen($subject) > 160 || $message === '' || strlen($message) > 5000) {
+        if (
+            $name === '' || ! is_email($email) || mb_strlen($telephone, 'UTF-8') > 40
+            || $subject === '' || mb_strlen($subject, 'UTF-8') > 160
+            || $message === '' || mb_strlen($message, 'UTF-8') > 5000
+        ) {
             $redirect('invalid');
         }
         $recipients = self::enquiry_recipients();
@@ -277,8 +331,37 @@ final class Kampachi_Shell_Settings
         }
         $prefix = self::get('enquiry_subject_prefix', 'Kampachi Enquiry');
         $headers = ['Content-Type: text/plain; charset=UTF-8', 'Reply-To: ' . $email];
-        $content = "Name: {$name}\nEmail: {$email}\nSubject: {$subject}\n\n{$message}";
+        $contact = "Name: {$name}\nEmail: {$email}";
+        if ($telephone !== '') {
+            $contact .= "\nTelephone: {$telephone}";
+        }
+        $content = "{$contact}\nSubject: {$subject}\n\n{$message}";
         $sent = wp_mail($recipients, sanitize_text_field($prefix . ' — ' . $subject), $content, $headers);
         $redirect($sent ? 'sent' : 'failed');
+    }
+
+    private static function enquiry_name(bool $fromFooter): string
+    {
+        if (! $fromFooter) {
+            $name = self::enquiry_text('name');
+            return mb_strlen($name, 'UTF-8') <= 120 ? $name : '';
+        }
+
+        $firstName = self::enquiry_text('first_name');
+        $lastName = self::enquiry_text('last_name');
+        if (
+            $firstName === '' || $lastName === ''
+            || mb_strlen($firstName, 'UTF-8') > 60 || mb_strlen($lastName, 'UTF-8') > 60
+        ) {
+            return '';
+        }
+
+        return $firstName . ' ' . $lastName;
+    }
+
+    private static function enquiry_text(string $field): string
+    {
+        $value = $_POST[$field] ?? null;
+        return is_string($value) ? sanitize_text_field(wp_unslash($value)) : '';
     }
 }

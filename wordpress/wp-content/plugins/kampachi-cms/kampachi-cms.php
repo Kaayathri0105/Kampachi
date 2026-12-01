@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Kampachi CMS
- * Description: Native Kampachi modules for homepage, offers, sake, 47in27, outlets, press, contact, careers, navigation and SEO.
+ * Description: Native Kampachi modules for homepage, offers, sake, 47in27, outlets, press, awards, contact, careers, navigation and SEO.
  * Version: 3.5.1
  * Requires PHP: 8.1
  * Text Domain: kampachi-cms
@@ -9,6 +9,8 @@
 
 declare(strict_types=1);
 
+use Kampachi\CMS\Awards;
+use Kampachi\CMS\CareersLanding;
 use Kampachi\CMS\Press;
 
 if (! defined('ABSPATH')) {
@@ -23,6 +25,7 @@ final class Kampachi_CMS
         'kc_outlet' => ['Outlets', 'Outlet', 'dashicons-location', 'outlets'],
         'kc_job' => ['Careers', 'Vacancy', 'dashicons-businessperson', 'vacancies'],
         Press::POST_TYPE => ['Press & Media', 'Press Article', 'dashicons-media-document', Press::PAGE_SLUG],
+        Awards::POST_TYPE => [Awards::PAGE_TITLE, 'Award', 'dashicons-awards', Awards::PAGE_SLUG],
         'kc_prefecture' => ['Prefectures', 'Prefecture', 'dashicons-location-alt', 'prefectures'],
     ];
 
@@ -63,12 +66,14 @@ final class Kampachi_CMS
     public static function register_types(): void
     {
         foreach (self::TYPES as $type => [$plural, $singular, $icon, $slug]) {
+            $hasLandingPage = in_array($type, [Press::POST_TYPE, Awards::POST_TYPE], true);
+
             register_post_type($type, [
                 'labels' => ['name' => $plural, 'singular_name' => $singular, 'add_new_item' => 'Add ' . $singular, 'edit_item' => 'Edit ' . $singular],
                 'public' => true,
                 'show_in_rest' => true,
-                'has_archive' => ! in_array($type, ['kc_outlet', Press::POST_TYPE], true),
-                'rewrite' => $type === Press::POST_TYPE ? ['slug' => $slug, 'with_front' => false] : ['slug' => $slug],
+                'has_archive' => $type !== 'kc_outlet' && ! $hasLandingPage,
+                'rewrite' => $hasLandingPage ? ['slug' => $slug, 'with_front' => false] : ['slug' => $slug],
                 'menu_icon' => $icon,
                 'show_in_menu' => $type === 'kc_prefecture' ? 'kampachi-47in27-module' : true,
                 'supports' => ['title', 'editor', 'thumbnail', 'excerpt', 'revisions', 'page-attributes'],
@@ -87,7 +92,11 @@ final class Kampachi_CMS
     public static function register_metaboxes(): void
     {
         foreach (array_keys(self::TYPES) as $postType) {
-            if (in_array($postType, ['kc_offer', 'kc_sake', 'kc_outlet', 'kc_job', Press::POST_TYPE], true)) {
+            if (in_array(
+                $postType,
+                ['kc_offer', 'kc_sake', 'kc_outlet', 'kc_job', Press::POST_TYPE, Awards::POST_TYPE],
+                true
+            )) {
                 continue;
             }
 
@@ -206,18 +215,17 @@ final class Kampachi_CMS
             13
         );
 
-        // Careers is provided by the kc_job post type, while its landing
-        // page remains editable from the Careers module submenu.
-        add_submenu_page(
+        $careersHook = add_submenu_page(
             'edit.php?post_type=kc_job',
             'Careers Landing Page',
-            'Careers Page',
+            'Landing Page',
             'edit_pages',
             'kampachi-careers-landing',
-            static function (): void {
-                self::render_page_module('Careers', 'careers');
-            }
+            [CareersLanding::class, 'render']
         );
+        if ($careersHook !== false) {
+            add_action('load-' . $careersHook, [CareersLanding::class, 'load']);
+        }
 
         add_menu_page(
             'About Kampachi',
@@ -281,11 +289,13 @@ final class Kampachi_CMS
 
     private static function render_page_links(string $slug): void
     {
-        $page = get_page_by_path($slug);
+        $page = $slug === 'home' ? get_page_by_path($slug) : Kampachi_Landings::page($slug);
 
         if (! $page instanceof WP_Post) {
             echo '<p>The page has not been created yet.</p>';
-            echo '<p><a class="button button-primary" href="' . esc_url(admin_url('post-new.php?post_type=page')) . '">Create Page</a></p>';
+            if ($slug === 'home') {
+                echo '<p><a class="button button-primary" href="' . esc_url(admin_url('post-new.php?post_type=page')) . '">Create Page</a></p>';
+            }
             return;
         }
 
@@ -374,22 +384,27 @@ final class Kampachi_CMS
             }
         }
 
-        foreach (['Home' => 'home', 'Promotions' => 'promotion', 'Sake' => 'sake', '47in27' => '47in27', 'Contact Us' => 'contact-us', 'Careers' => 'careers', 'Catering & Events' => 'catering-events', 'Privacy Policy' => 'privacy-policy', 'About Us' => 'about-us'] as $title => $slug) {
-            if (get_page_by_path($slug) instanceof WP_Post) {
-                continue;
-            }
-            $id = wp_insert_post(['post_type' => 'page', 'post_title' => $title, 'post_name' => $slug, 'post_status' => 'publish'], true);
-            if ($slug === 'home' && is_int($id) && ! get_option('page_on_front')) {
+        if (! get_page_by_path('home') instanceof WP_Post) {
+            $id = wp_insert_post([
+                'post_type' => 'page',
+                'post_title' => 'Home',
+                'post_name' => 'home',
+                'post_status' => 'publish',
+            ], true);
+            if (is_int($id) && $id > 0 && ! get_option('page_on_front')) {
                 update_option('show_on_front', 'page');
                 update_option('page_on_front', $id);
             }
         }
+        Kampachi_Landings::register_type();
+        Kampachi_Landings::install();
         \Kampachi\CMS\Catering::register_type();
         flush_rewrite_rules();
     }
 }
 
 require_once __DIR__ . '/includes/class-kampachi-press.php';
+require_once __DIR__ . '/includes/class-kampachi-awards.php';
 require_once __DIR__ . '/includes/class-kampachi-content.php';
 require_once __DIR__ . '/includes/class-kampachi-seo.php';
 require_once __DIR__ . '/includes/class-kampachi-admin-style.php';
@@ -405,9 +420,11 @@ require_once __DIR__ . '/includes/class-kampachi-homepage.php';
 require_once __DIR__ . '/includes/class-kampachi-47in27.php';
 require_once __DIR__ . '/includes/class-kampachi-landings.php';
 require_once __DIR__ . '/includes/class-kampachi-collection-landing.php';
+require_once __DIR__ . '/includes/class-kampachi-careers-landing.php';
 require_once __DIR__ . '/includes/class-kampachi-offers-landing.php';
 require_once __DIR__ . '/includes/class-kampachi-outlets-landing.php';
 require_once __DIR__ . '/includes/class-kampachi-press-landing.php';
+require_once __DIR__ . '/includes/class-kampachi-awards-landing.php';
 require_once __DIR__ . '/includes/class-kampachi-promotions-import.php';
 require_once __DIR__ . '/includes/class-kampachi-master-settings.php';
 require_once __DIR__ . '/includes/class-kampachi-wp-config-manager.php';
@@ -473,6 +490,7 @@ add_filter('wp_insert_post_data', static function (
 
     if (! in_array($post->post_type, [
         'post',
+        Kampachi_Landings::POST_TYPE,
         'kc_offer',
         'kc_sake',
         'kc_outlet',
@@ -504,10 +522,12 @@ Kampachi_Homepage::boot();
 Kampachi_47in27::boot();
 Kampachi_Landings::boot();
 Press::boot();
+Awards::boot();
 \Kampachi\CMS\OffersLanding::boot();
 \Kampachi\CMS\OutletsLanding::boot();
 \Kampachi\CMS\PressLanding::boot();
-Kampachi_Promotions_Import::boot();
+\Kampachi\CMS\AwardsLanding::boot();
+CareersLanding::boot();
 Kampachi_Master_Settings::boot();
 \Kampachi\CMS\WPConfigManager::boot();
 Kampachi_GitHub_Sync::boot();

@@ -6,7 +6,9 @@ namespace Kampachi\CMS;
 
 use Kampachi_Homepage;
 use Kampachi_Landings;
+use Kampachi_Translations;
 use WP_Post;
+use WP_Term;
 
 if (! defined('ABSPATH')) {
     exit;
@@ -25,6 +27,75 @@ final class OffersLanding extends CollectionLanding
     private const HERO_META = '_kampachi_offer_landing_hero';
     private const LEGACY_IMAGES = '_kampachi_hero_image_ids';
     private const LEGACY_VIDEO = '_kampachi_hero_video_id';
+
+    /** @return array<string, string> */
+    public static function categories(int $pageId): array
+    {
+        $categories = [];
+        foreach (self::posts($pageId) as $offer) {
+            $categories += self::offerCategories($offer);
+        }
+
+        return self::orderCategories($pageId, $categories);
+    }
+
+    /** @return array<string, string> */
+    public static function offerCategories(WP_Post $offer): array
+    {
+        $categories = [];
+        $terms = get_the_terms($offer->ID, self::TAXONOMY);
+        foreach (is_array($terms) ? $terms : [] as $term) {
+            if ($term instanceof WP_Term) {
+                $categories['term-' . $term->term_id] = $term->name;
+            }
+        }
+
+        return $categories;
+    }
+
+    /** @param array<string, string> $categories */
+    public static function selectedCategory(array $categories): string
+    {
+        $category = $_GET['offer_category'] ?? null;
+        $category = is_string($category) ? sanitize_key(wp_unslash($category)) : '';
+
+        return isset($categories[$category]) ? $category : 'all';
+    }
+
+    /** @return array{previous: ?WP_Post, next: ?WP_Post}|array{} */
+    public static function adjacentOffers(int $offerId): array
+    {
+        $landing = self::page();
+        $pageId = $landing !== null && $landing->post_status === 'publish' ? $landing->ID : 0;
+        $offers = self::posts($pageId);
+        $sourceId = absint(get_post_meta($offerId, '_kc_translation_of', true));
+        $position = array_search($sourceId ?: $offerId, wp_list_pluck($offers, 'ID'), true);
+
+        if ($position === false) {
+            return [];
+        }
+
+        $neighbors = [
+            'previous' => $offers[$position - 1] ?? null,
+            'next' => $offers[$position + 1] ?? null,
+        ];
+        $language = $sourceId > 0 ? get_post_meta($offerId, '_kc_language', true) : '';
+        if (is_string($language) && $language !== '' && class_exists(Kampachi_Translations::class)) {
+            foreach ($neighbors as $direction => $offer) {
+                if ($offer === null) {
+                    continue;
+                }
+
+                $translationId = Kampachi_Translations::translated_post_id($offer->ID, $language);
+                $translation = $translationId > 0 ? get_post($translationId) : null;
+                if ($translation instanceof WP_Post && $translation->post_status === 'publish') {
+                    $neighbors[$direction] = $translation;
+                }
+            }
+        }
+
+        return $neighbors;
+    }
 
     public static function enqueue(): void
     {
@@ -101,7 +172,7 @@ final class OffersLanding extends CollectionLanding
         }
 
         $sourceId = absint(get_post_meta($pageId, '_kc_translation_of', true));
-        if ($sourceId > 0 && get_post_type($sourceId) === 'page') {
+        if ($sourceId > 0 && in_array(get_post_type($sourceId), ['page', Kampachi_Landings::POST_TYPE], true)) {
             $saved = get_post_meta($sourceId, self::HERO_META, true);
             if (is_array($saved)) {
                 return $saved;

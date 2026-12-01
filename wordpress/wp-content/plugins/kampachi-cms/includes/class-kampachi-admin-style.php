@@ -22,6 +22,7 @@ final class AdminStyle
     private const VERSION = '2.8.2';
 
     private const POST_TYPES = [
+        \Kampachi_Landings::POST_TYPE,
         'kc_event',
         'kc_offer',
         'kc_sake',
@@ -29,6 +30,7 @@ final class AdminStyle
         'kc_job',
         'kc_prefecture',
         Press::POST_TYPE,
+        Awards::POST_TYPE,
     ];
 
     private const LANDING_SLUGS = [
@@ -42,6 +44,7 @@ final class AdminStyle
         'privacy-policy',
         'contact-us',
         Press::PAGE_SLUG,
+        Awards::PAGE_SLUG,
     ];
 
     public static function boot(): void

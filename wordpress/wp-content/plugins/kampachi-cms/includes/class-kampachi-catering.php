@@ -34,7 +34,7 @@ final class Catering
         add_action('init', [self::class, 'register_type']);
         add_action('admin_menu', [self::class, 'register_menus'], 20);
         add_action('add_meta_boxes', [self::class, 'register_boxes']);
-        add_action('save_post_page', [self::class, 'save_landing'], 20, 2);
+        add_action('save_post_' . \Kampachi_Landings::POST_TYPE, [self::class, 'save_landing'], 20, 2);
         add_action('save_post_' . self::POST_TYPE, [self::class, 'save_event'], 10, 2);
         add_action('admin_enqueue_scripts', [self::class, 'enqueue_admin']);
         add_action('admin_post_kampachi_order_events', [self::class, 'save_order']);
@@ -45,7 +45,7 @@ final class Catering
 
     public static function configure_page_editor(WP_Screen $screen): void
     {
-        if ($screen->base !== 'post' || $screen->post_type !== 'page') {
+        if ($screen->base !== 'post' || $screen->post_type !== \Kampachi_Landings::POST_TYPE) {
             return;
         }
 
@@ -53,7 +53,7 @@ final class Catering
         $page = $postId > 0 ? get_post($postId) : null;
         if ($page instanceof WP_Post && $page->post_name === self::PAGE_SLUG) {
             // This page is composed entirely of the structured Section 1/2/3 editors.
-            remove_post_type_support('page', 'editor');
+            remove_post_type_support(\Kampachi_Landings::POST_TYPE, 'editor');
         }
     }
 
@@ -95,7 +95,7 @@ final class Catering
             wp_die(esc_html__('You cannot edit this landing page.', 'kampachi-cms'));
         }
 
-        $page = get_page_by_path(self::PAGE_SLUG);
+        $page = \Kampachi_Translations::dashboard_page(\Kampachi_Landings::page(self::PAGE_SLUG), $_GET['kc_language'] ?? null);
         $events = get_posts([
             'post_type' => self::POST_TYPE,
             'post_status' => ['publish', 'draft', 'pending', 'private', 'future'],
@@ -109,17 +109,25 @@ final class Catering
         echo '<p>Manage your landing page introduction, published event cards, and Trust &amp; Value Highlights in one place.</p>';
 
         self::render_notices();
+        if ($page instanceof WP_Post) {
+            \Kampachi_Translations::render_tabs($page, admin_url('admin.php?page=kampachi-catering-module'));
+        }
         self::render_page_actions($page);
 
         if (! $page instanceof WP_Post) {
-            echo '<div class="notice notice-warning inline"><p>The Catering landing page is missing. Create a published WordPress page with slug <code>catering-events</code> before editing Sections 1 and 3.</p></div>';
+            echo '<div class="notice notice-warning inline"><p>The Catering &amp; Events landing could not be loaded.</p></div>';
         } elseif (current_user_can('edit_post', $page->ID)) {
+            self::start_dashboard_form($page, 'seo');
+            Seo::renderLandingPanel($page, 'Catering & Events Landing Page SEO');
+            echo '</form>';
             self::render_intro_section($page);
         } else {
             echo '<p>You do not have permission to edit this landing page.</p>';
         }
 
-        self::render_event_order($events);
+        if (! $page instanceof WP_Post || \Kampachi_Translations::post_language($page) === 'en') {
+            self::render_event_order($events);
+        }
 
         if ($page instanceof WP_Post && current_user_can('edit_post', $page->ID)) {
             self::render_values_section($page);
@@ -135,8 +143,9 @@ final class Catering
         $order = isset($_GET['ordered']) && is_string($_GET['ordered'])
             ? sanitize_key(wp_unslash($_GET['ordered'])) : '';
 
-        if (in_array($saved, ['intro', 'values'], true)) {
-            $label = $saved === 'intro' ? 'Section 1' : 'Section 3';
+        $labels = ['intro' => 'Section 1', 'values' => 'Section 3', 'seo' => 'Catering & Events landing page SEO'];
+        if (isset($labels[$saved])) {
+            $label = $labels[$saved];
             echo '<div class="notice notice-success is-dismissible"><p>' . esc_html($label) . ' saved successfully.</p></div>';
         } elseif ($order === '1') {
             echo '<div class="notice notice-success is-dismissible"><p>Event order saved.</p></div>';
@@ -150,7 +159,7 @@ final class Catering
         echo '<div class="kc-catering-admin-actions">';
         if ($page instanceof WP_Post) {
             if (current_user_can('edit_post', $page->ID)) {
-                echo '<a class="button" href="' . esc_url(get_edit_post_link($page->ID, 'raw')) . '">Open WordPress Page Editor</a>';
+                echo '<a class="button" href="' . esc_url(get_edit_post_link($page->ID, 'raw')) . '">Edit Landing Record</a>';
             }
             echo '<a class="button" target="_blank" rel="noopener noreferrer" href="' . esc_url(get_permalink($page)) . '">View Website Page ↗</a>';
         }
@@ -159,11 +168,12 @@ final class Catering
         echo '</div>';
     }
 
-    private static function start_dashboard_form(string $section): void
+    private static function start_dashboard_form(WP_Post $page, string $section): void
     {
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
         echo '<input type="hidden" name="action" value="kampachi_save_catering_dashboard">';
         echo '<input type="hidden" name="section" value="' . esc_attr($section) . '">';
+        \Kampachi_Translations::render_dashboard_language($page);
         wp_nonce_field('kampachi_catering_dashboard_save', 'kampachi_catering_dashboard_nonce');
     }
 
@@ -172,7 +182,7 @@ final class Catering
         echo '<section id="kc-section-intro" class="kc-catering-section">';
         echo '<div class="kc-catering-section-head"><span>01 / HERO &amp; INTRODUCTION</span><h2>Section 1 — Hero &amp; Introduction</h2>';
         echo '<p>Add unlimited image banners and videos. Drag media into the desired order, then edit the introduction below.</p></div>';
-        self::start_dashboard_form('intro');
+        self::start_dashboard_form($page, 'intro');
         wp_nonce_field('kampachi_landing_save', 'kampachi_landing_nonce');
         self::render_hero_media_box($page);
 
@@ -236,7 +246,7 @@ final class Catering
         echo '<section id="kc-section-values" class="kc-catering-section">';
         echo '<div class="kc-catering-section-head"><span>03 / TRUST &amp; VALUE</span><h2>Section 3 — Trust &amp; Value Highlights</h2>';
         echo '<p>Customize the heading, photo gallery and as many value highlights as needed.</p></div>';
-        self::start_dashboard_form('values');
+        self::start_dashboard_form($page, 'values');
         self::render_values_box($page);
         submit_button('Save Section 3');
         echo '</form></section>';
@@ -249,7 +259,7 @@ final class Catering
         }
         check_admin_referer('kampachi_catering_dashboard_save', 'kampachi_catering_dashboard_nonce');
 
-        $page = get_page_by_path(self::PAGE_SLUG);
+        $page = \Kampachi_Translations::dashboard_page(\Kampachi_Landings::page(self::PAGE_SLUG), $_POST['kc_language'] ?? null);
         if (! $page instanceof WP_Post || ! current_user_can('edit_post', $page->ID)) {
             wp_die(esc_html__('Landing page is missing or not editable.', 'kampachi-cms'), '', ['response' => 403]);
         }
@@ -262,6 +272,8 @@ final class Catering
             \Kampachi_Landings::save($page->ID, $page);
             self::save_hero_media($page->ID);
             HeroMotion::saveDashboard($page->ID, 'kampachi_catering_hero_media');
+        } elseif ($section === 'seo') {
+            Seo::saveLandingPanel($page);
         } elseif ($section === 'values') {
             check_admin_referer('kampachi_catering_landing', 'kampachi_catering_landing_nonce');
             self::save_landing($page->ID, $page);
@@ -269,7 +281,9 @@ final class Catering
             wp_die(esc_html__('Invalid catering section.', 'kampachi-cms'), '', ['response' => 400]);
         }
 
-        wp_safe_redirect(admin_url('admin.php?page=kampachi-catering-module&saved=' . $section . '#kc-section-' . $section));
+        \Kampachi_Translations::on_save($page->ID, $page);
+        $url = \Kampachi_Translations::dashboard_url($page, admin_url('admin.php?page=kampachi-catering-module'));
+        wp_safe_redirect(add_query_arg('saved', $section, $url) . '#kc-section-' . $section);
         exit;
     }
 
@@ -277,12 +291,12 @@ final class Catering
     {
         $page = isset($_GET['post']) ? get_post(absint($_GET['post'])) : null;
 
-        if ($page instanceof WP_Post && $page->post_type === 'page' && $page->post_name === self::PAGE_SLUG) {
+        if ($page instanceof WP_Post && $page->post_type === \Kampachi_Landings::POST_TYPE && $page->post_name === self::PAGE_SLUG) {
             add_meta_box(
                 'kampachi_catering_hero',
                 'Section 1 — Hero Images & Videos',
                 [self::class, 'render_hero_media_box'],
-                'page',
+                \Kampachi_Landings::POST_TYPE,
                 'normal',
                 'high'
             );
@@ -290,7 +304,7 @@ final class Catering
                 'kampachi_catering_values',
                 'Section 3 — Trust & Value Highlights',
                 [self::class, 'render_values_box'],
-                'page',
+                \Kampachi_Landings::POST_TYPE,
                 'normal',
                 'high'
             );
@@ -316,7 +330,7 @@ final class Catering
         $eventScreen = $screen->post_type === self::POST_TYPE && in_array($hook, ['post.php', 'post-new.php'], true);
         $landingScreen = false;
 
-        if ($screen->post_type === 'page' && $hook === 'post.php') {
+        if ($screen->post_type === \Kampachi_Landings::POST_TYPE && $hook === 'post.php') {
             $post = isset($_GET['post']) ? get_post(absint($_GET['post'])) : null;
             $landingScreen = $post instanceof WP_Post && $post->post_name === self::PAGE_SLUG;
         }
@@ -620,7 +634,7 @@ final class Catering
 
     public static function save_landing(int $postId, WP_Post $post): void
     {
-        if ($post->post_name !== self::PAGE_SLUG) {
+        if (\Kampachi_Landings::source_slug($post) !== self::PAGE_SLUG) {
             return;
         }
 

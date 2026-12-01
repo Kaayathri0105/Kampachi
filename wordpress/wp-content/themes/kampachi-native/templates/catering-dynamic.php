@@ -7,6 +7,8 @@
 
 declare(strict_types=1);
 
+use Kampachi\Native\Site_Language;
+
 use Kampachi\CMS\Catering;
 use Kampachi\CMS\Outlets;
 
@@ -41,14 +43,7 @@ foreach ($galleryIds as $imageId) {
         ];
     }
 }
-$events = new WP_Query([
-    'post_type' => Catering::POST_TYPE,
-    'post_status' => 'publish',
-    'posts_per_page' => -1,
-    'orderby' => ['menu_order' => 'ASC', 'date' => 'DESC'],
-    'no_found_rows' => true,
-    'ignore_sticky_posts' => true,
-]);
+$events = kampachi_native_collection_query(Catering::POST_TYPE);
 $totalEvents = $events->post_count;
 $heroOwnerId = kampachi_native_hero_owner_id($pageId, [
     '_kampachi_catering_hero_media_ids',
@@ -101,8 +96,9 @@ foreach (Catering::hero_media_ids($heroOwnerId) as $mediaId) {
                         $eventSubtitle = Catering::event_field($eventId, 'subtitle');
                         $eventBadge = Catering::event_field($eventId, 'label');
                         $ctaLabel = Catering::event_field($eventId, 'cta_label') ?: kampachi_native_label('discover');
-                        $ctaCustom = Catering::event_field($eventId, 'cta_url');
-                        $ctaUrl = $ctaCustom !== '' ? $ctaCustom : get_permalink($eventId);
+                        $eventUrl = get_permalink($eventId);
+                        $ctaUrl = Catering::event_field($eventId, 'cta_url') ?: $eventUrl;
+                        $hasCustomCta = $ctaUrl !== $eventUrl;
                         $summary = get_the_excerpt($eventId);
                         $eventImages = [];
                         foreach (Catering::image_ids(get_post_meta($eventId, '_kampachi_event_image_ids', true)) as $imageId) {
@@ -122,7 +118,7 @@ foreach (Catering::hero_media_ids($heroOwnerId) as $mediaId) {
                         }
                         $outletIds = Catering::outlet_ids($eventId);
                         ?>
-                        <article class="kc-catering-card">
+                        <article class="kc-catering-card kc-linked-card">
                             <div class="kc-catering-card-image" data-kc-carousel>
                                 <?php foreach ($eventImages as $index => $image) : ?>
                                     <img
@@ -145,17 +141,32 @@ foreach (Catering::hero_media_ids($heroOwnerId) as $mediaId) {
                             </div>
                             <div class="kc-catering-card-body">
 
-                                <h2><?php echo esc_html($eventTitle); ?></h2>
+                                <h2>
+                                    <?php if ($hasCustomCta) : ?>
+                                        <a class="kc-linked-card-link" href="<?php echo esc_url($eventUrl); ?>">
+                                            <?php echo esc_html($eventTitle); ?>
+                                        </a>
+                                    <?php else : ?>
+                                        <?php echo esc_html($eventTitle); ?>
+                                    <?php endif; ?>
+                                </h2>
                                 <?php if ($summary !== '') : ?><p class="kc-catering-card-description"><?php echo esc_html($summary); ?></p><?php endif; ?>
                                 <?php if ($outletIds !== []) : ?>
                                     <div class="kc-catering-available-outlets" aria-label="<?php echo esc_attr(kampachi_native_label('locations')); ?>">
                                         <span><?php echo esc_html(kampachi_native_label('locations')); ?>:</span>
-                                        <?php foreach ($outletIds as $outletId) : ?>
-                                            <a href="<?php echo esc_url(get_permalink($outletId)); ?>"><?php echo esc_html(Outlets::locationName($outletId)); ?></a>
+                                        <?php foreach ($outletIds as $outletId) :
+                                            $outletUrl = kampachi_native_outlet_enquiry_url($outletId);
+                                            if ($outletUrl === '') {
+                                                continue;
+                                            }
+                                        ?>
+                                            <a class="kc-linked-card-action" href="<?php echo esc_url($outletUrl); ?>"><?php echo esc_html(Site_Language::text(Outlets::locationName($outletId))); ?></a>
                                         <?php endforeach; ?>
                                     </div>
                                 <?php endif; ?>
-                                <a class="kc-discover kc-discover--card" href="<?php echo esc_url($ctaUrl); ?>">
+                                <a class="kc-discover kc-discover--card <?php echo $hasCustomCta ? 'kc-linked-card-action' : 'kc-linked-card-link'; ?>"
+                                    href="<?php echo esc_url($ctaUrl); ?>"
+                                    aria-label="<?php echo esc_attr($ctaLabel . ' ' . $eventTitle); ?>">
                                     <?php echo esc_html($ctaLabel); ?>
                                 </a>
                             </div>

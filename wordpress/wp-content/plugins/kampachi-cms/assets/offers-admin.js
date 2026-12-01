@@ -6,7 +6,7 @@
 
     const descriptionEditor = window.kampachiDescriptionEditor;
     let unique = Date.now();
-    const rowSelector = '[data-offer-hero], [data-offer-menu], [data-offer-detail]';
+    const rowSelector = '[data-offer-hero], [data-offer-detail], [data-offer-cta], [data-offer-menu]';
 
     function prepareEditors($scope) {
         $scope.find('textarea.kc-offers-rich').each(function () {
@@ -21,12 +21,10 @@
     }
 
     function renumber() {
-        ['menus', 'details'].forEach(function (group) {
-            const selector = group === 'menus' ? '[data-offer-menu]' : '[data-offer-detail]';
-            $root.find(selector).each(function (index) {
-                $(this).find('[name]').each(function () {
-                    this.name = this.name.replace(new RegExp('kampachi_offer\\[' + group + '\\]\\[[^\\]]+\\]'), 'kampachi_offer[' + group + '][' + index + ']');
-                });
+        $root.find('[data-offer-details], [data-offer-ctas], [data-offer-menus]').children().each(function () {
+            const index = $(this).index();
+            $(this).find('[name]').each(function () {
+                this.name = this.name.replace(/(kampachi_offer\[(?:details|ctas|menus)\])\[[^\]]+\]/, '$1[' + index + ']');
             });
         });
     }
@@ -36,10 +34,10 @@
         $root.find('[name="kampachi_offer_hero_ids"]').val(ids.join(',')).trigger('change');
     }
 
-    function addRow(kind) {
+    function addRow(kind, list) {
         const template = $root.find('[data-offer-' + kind + '-template]').get(0);
         const $row = $(template.innerHTML.replace(/__INDEX__/g, String(++unique)));
-        $root.find(kind === 'menu' ? '[data-offer-menus]' : '[data-offer-details]').append($row);
+        $root.find(list).append($row);
         renumber();
         prepareEditors($row);
         return $row;
@@ -106,12 +104,19 @@
             syncHero();
         });
     });
-    $root.on('click', '[data-offer-add-menu]', function () { addRow('menu'); });
-    $root.on('click', '[data-offer-add-detail]', function () { addRow('detail'); });
+    $root.on('click', '[data-offer-add-detail]', function () {
+        addRow('detail', '[data-offer-details]');
+    });
+    $root.on('click', '[data-offer-add-cta]', function () {
+        addRow('cta', '[data-offer-ctas]').find('input').first().trigger('focus');
+    });
+    $root.on('click', '[data-offer-add-menu]', function () {
+        addRow('menu', '[data-offer-menus]').find('[data-offer-menu-title]').trigger('focus');
+    });
     $root.on('click', '[data-offer-add-menu-files]', function () {
         mediaPicker('Add Menu PDFs / Images', ['application/pdf', 'image'], true, function (items) {
             items.forEach(function (item) {
-                if (item.mime === 'application/pdf' || item.type === 'image') fillMenu(addRow('menu'), item);
+                if (item.mime === 'application/pdf' || item.type === 'image') fillMenu(addRow('menu', '[data-offer-menus]'), item);
             });
         });
     });
@@ -142,7 +147,7 @@
         $row.find(up ? '[data-offer-up]' : '[data-offer-down]').trigger('focus');
     });
 
-    $root.find('[data-offer-hero-list], [data-offer-menus], [data-offer-details]').sortable({
+    $root.find('[data-offer-hero-list], [data-offer-details], [data-offer-ctas], [data-offer-menus]').sortable({
         items: '> div',
         handle: '.dashicons-move',
         start: function (event, ui) { ui.placeholder.height(ui.item.outerHeight()); removeEditors(ui.item); },

@@ -8,6 +8,9 @@
 
 declare(strict_types=1);
 
+use Kampachi\Native\Site_Language;
+
+use Kampachi\CMS\AwardsLanding;
 use Kampachi\CMS\OutletsLanding;
 use Kampachi\CMS\PressLanding;
 
@@ -27,15 +30,36 @@ $slug = $sourceId > 0 ? (string) get_post_field('post_name', $sourceId) : $page-
 $title = kampachi_native_meta($postId, 'intro_title') ?: get_the_title($postId);
 $subtitle = kampachi_native_meta($postId, 'intro_subtitle');
 $description = kampachi_native_meta($postId, 'intro_description');
+$archiveEditor = match ($slug) {
+    'press-media' => PressLanding::class,
+    'awards-accolades' => AwardsLanding::class,
+    default => null,
+};
+
+if ($archiveEditor !== null && class_exists($archiveEditor)) {
+    $isAwards = $archiveEditor === AwardsLanding::class;
+    if ($isAwards && trim($description) === '' && trim($page->post_content) === '') {
+        $description = __('Explore the awards and accolades Kampachi has received over the years.', 'kampachi-native');
+    }
+
+    get_template_part('templates/press-media', null, [
+        'pageId' => $postId,
+        'isAwards' => $isAwards,
+        'title' => $title,
+        'description' => $description !== '' ? $description : $page->post_content,
+    ]);
+    return;
+}
+
 $collectionType = [
     'sake' => 'kc_sake',
     'outlets' => 'kc_outlet',
     'careers' => 'kc_job',
     'press-media' => 'kc_press',
+    'awards-accolades' => 'kc_award',
 ][$slug] ?? '';
 $landingEditor = match ($collectionType) {
     'kc_outlet' => OutletsLanding::class,
-    'kc_press' => PressLanding::class,
     default => null,
 };
 ?>
@@ -56,6 +80,7 @@ $landingEditor = match ($collectionType) {
                 'orderby' => ['menu_order' => 'ASC', 'date' => 'DESC'],
                 'no_found_rows' => true,
             ]))->posts;
+        $entries = Site_Language::posts($entries);
         ?>
         <?php if ($entries !== []) : ?>
             <section class="kc-section" id="collection">

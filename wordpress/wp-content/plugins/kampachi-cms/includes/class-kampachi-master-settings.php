@@ -20,7 +20,7 @@ final class Kampachi_Master_Settings
         'smtp' => 'SMTP Mail',
         'languages' => 'Languages',
         'github' => 'GitHub',
-        'tracking' => 'Tracking / GTM',
+        'tracking' => 'Tracking',
         'config' => 'WP Config',
     ];
 
@@ -37,6 +37,7 @@ final class Kampachi_Master_Settings
         'en' => 'English',
         'ms' => 'Bahasa Melayu',
         'zh' => 'Chinese (Simplified)',
+        'zh-hant' => 'Chinese (Traditional)',
         'ja' => 'Japanese',
         'ta' => 'Tamil',
         'vi' => 'Vietnamese',
@@ -67,7 +68,7 @@ final class Kampachi_Master_Settings
         'h5_size' => '16',
         'paragraph_size' => '16',
         'span_size' => '16',
-        'link_size' => '16',
+        'link_size' => '14',
         'link_color' => '#7b2629',
         'link_underline' => '1',
         'smtp_enabled' => '0',
@@ -83,8 +84,10 @@ final class Kampachi_Master_Settings
         'languages' => ['en'],
         'github_repository' => '',
         'github_branch' => 'main',
-        'gtm_enabled' => '0',
-        'gtm_container_id' => '',
+        'gtm_enabled' => '1',
+        'gtm_container_id' => 'GTM-5BJSRD83',
+        'meta_pixel_enabled' => '1',
+        'meta_pixel_id' => '1368715257650151',
     ];
 
     public static function boot(): void
@@ -96,8 +99,30 @@ final class Kampachi_Master_Settings
         add_action('wp_enqueue_scripts', [self::class, 'frontend_css'], 999);
         add_action('phpmailer_init', [self::class, 'configure_mail'], 20);
         add_filter('upload_mimes', [self::class, 'allow_ttf_for_admins']);
+        add_action('wp_loaded', [self::class, 'import_tracking_defaults']);
         add_action('wp_head', [self::class, 'render_gtm_head'], 1);
         add_action('wp_body_open', [self::class, 'render_gtm_body'], 1);
+        add_action('wp_head', [self::class, 'render_meta_pixel_head'], 2);
+        add_action('wp_body_open', [self::class, 'render_meta_pixel_body'], 2);
+    }
+
+    public static function import_tracking_defaults(): void
+    {
+        $stored = get_option(self::OPTION, []);
+        $stored = is_array($stored) ? $stored : [];
+        if (($stored['tracking_defaults_imported'] ?? '') === '1') {
+            return;
+        }
+
+        $container = $stored['gtm_container_id'] ?? '';
+        $container = is_string($container) ? strtoupper(trim($container)) : '';
+        if ($container === '' || $container === self::DEFAULTS['gtm_container_id']) {
+            $stored['gtm_enabled'] = self::DEFAULTS['gtm_enabled'];
+            $stored['gtm_container_id'] = self::DEFAULTS['gtm_container_id'];
+        }
+
+        $stored['tracking_defaults_imported'] = '1';
+        update_option(self::OPTION, $stored);
     }
 
     /** @return array<string, mixed> */
@@ -170,7 +195,7 @@ final class Kampachi_Master_Settings
         $tab = array_key_exists($tab, self::TABS) ? $tab : 'menu';
         $values = self::settings();
         echo '<div class="wrap kc-master"><h1>Kampachi Master Settings</h1>';
-        echo '<p>One source for site-wide navigation, typography, email, languages, GTM tracking and protected integration configuration. Existing content remains editable in its current modules.</p>';
+        echo '<p>One source for site-wide navigation, typography, email, languages, tracking and protected integration configuration. Existing content remains editable in its current modules.</p>';
 
         if (isset($_GET['updated']) && $_GET['updated'] === '1') {
             echo '<div class="notice notice-success is-dismissible"><p>Master settings saved successfully.</p></div>';
@@ -275,6 +300,7 @@ final class Kampachi_Master_Settings
         foreach (['h1' => 'H1', 'h2' => 'H2', 'h3' => 'H3', 'h4' => 'H4', 'h5' => 'H5', 'paragraph' => 'Paragraph', 'span' => 'Text span', 'link' => 'Hyperlink'] as $key => $label) {
             self::number_field($values, $key . '_size', $label . ' size (px)', 8, 100);
         }
+        echo '<tr><td colspan="2"><p class="description">Hyperlink size applies to content and footer links, card actions, and dropdown links on desktop and mobile.</p></td></tr>';
         self::color_field($values, 'link_color', 'Hyperlink text and underline colour');
         self::checkbox_field($values, 'link_underline', 'Underline hyperlinks');
         echo '</tbody></table>';
@@ -306,7 +332,7 @@ final class Kampachi_Master_Settings
             'azure' => 'Microsoft Azure Translator',
             'deepl' => 'DeepL API',
         ]);
-        self::checkbox_field($values, 'auto_translate', 'Automatically create translations for new English content');
+        self::checkbox_field($values, 'auto_translate', 'Automatically create missing language drafts after saving English');
         echo '<tr><th scope="row">Available languages</th><td><div class="kc-master-checkgrid">';
         $selected = is_array($values['languages']) ? $values['languages'] : ['en'];
         foreach (self::LANGUAGES as $code => $label) {
@@ -314,7 +340,7 @@ final class Kampachi_Master_Settings
             echo '<label><input type="checkbox" name="values[languages][]" value="' . esc_attr($code) . '" ' . checked($checked, true, false) . ($code === 'en' ? ' disabled' : '') . '> ' . esc_html($label) . ' (' . esc_html($code) . ')</label>';
         }
         echo '</div><p class="description">English is always enabled. Create language-specific content before adding public language links.</p></td></tr>';
-        echo '<tr><th>Translator credentials</th><td><p>Azure: <code>KC_AZURE_TRANSLATOR_KEY</code>, <code>KC_AZURE_TRANSLATOR_REGION</code>. DeepL: <code>KC_DEEPL_AUTH_KEY</code>. Define secrets in wp-config.php.</p><p class="description">API selection is stored here for translation integrations. Automatic translation creates separate posts when English drafts are saved; previously created translations keep their independently edited text. Verify translations before publishing. Existing pages are not retroactively translated.</p></td></tr>';
+        echo '<tr><th>Translator credentials</th><td><p>Azure: <code>KC_AZURE_TRANSLATOR_KEY</code>, <code>KC_AZURE_TRANSLATOR_REGION</code>. DeepL: <code>KC_DEEPL_AUTH_KEY</code>. Define secrets in wp-config.php.</p><p class="description">API selection is stored here for translation integrations. Save the English post to queue missing language drafts. Open the Translate to Other Languages panel to create or edit a copy. Retranslating from a language copy replaces its saved text after confirmation. Review drafts before publishing.</p></td></tr>';
         echo '</tbody></table>';
         echo '<p class="description">Translation credentials can also be maintained from the protected WP Config tab.</p>';
     }
@@ -348,6 +374,11 @@ final class Kampachi_Master_Settings
         if ($id !== '') {
             echo '<p><strong>Validated container:</strong> <code>' . esc_html($id) . '</code></p>';
         }
+
+        echo '<h2>Meta Pixel</h2><table class="form-table"><tbody>';
+        self::checkbox_field($values, 'meta_pixel_enabled', 'Enable Meta Pixel PageView');
+        self::text_field($values, 'meta_pixel_id', 'Meta Pixel ID');
+        echo '</tbody></table>';
     }
 
     /** @param array<string, mixed> $settings */
@@ -388,6 +419,74 @@ final class Kampachi_Master_Settings
 
         echo '<!-- Google Tag Manager (noscript): Kampachi Master Settings -->' . "\n";
         echo '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=' . esc_attr($id) . '" height="0" width="0" style="display:none;visibility:hidden" title="Google Tag Manager"></iframe></noscript>' . "\n";
+    }
+
+    private static function meta_pixel_id(): string
+    {
+        $settings = self::settings();
+        $id = $settings['meta_pixel_id'] ?? '';
+
+        return $settings['meta_pixel_enabled'] === '1' && is_string($id) && preg_match('/\A[0-9]+\z/', $id)
+            ? $id
+            : '';
+    }
+
+    public static function render_meta_pixel_head(): void
+    {
+        $id = self::meta_pixel_id();
+        if ($id === '') {
+            return;
+        }
+
+        $pixelId = wp_json_encode($id);
+        wp_print_inline_script_tag(
+            <<<JS
+            (function (window, document) {
+                if (window.fbq) {
+                    return;
+                }
+
+                var fbq = window.fbq = function () {
+                    if (fbq.callMethod) {
+                        fbq.callMethod.apply(fbq, arguments);
+                    } else {
+                        fbq.queue.push(arguments);
+                    }
+                };
+
+                window._fbq = window._fbq || fbq;
+                fbq.push = fbq;
+                fbq.loaded = true;
+                fbq.version = '2.0';
+                fbq.queue = [];
+
+                var script = document.createElement('script');
+                script.async = true;
+                script.src = 'https://connect.facebook.net/en_US/fbevents.js';
+                document.head.appendChild(script);
+            })(window, document);
+
+            fbq('init', {$pixelId});
+            fbq('track', 'PageView');
+            JS
+        );
+    }
+
+    public static function render_meta_pixel_body(): void
+    {
+        $id = self::meta_pixel_id();
+        if ($id === '') {
+            return;
+        }
+
+        $url = add_query_arg(
+            ['id' => $id, 'ev' => 'PageView', 'noscript' => '1'],
+            'https://www.facebook.com/tr'
+        );
+        printf(
+            '<noscript><img src="%s" width="1" height="1" style="display:none" alt=""></noscript>' . "\n",
+            esc_url($url)
+        );
     }
 
     /** @param array<string, mixed> $values */
@@ -483,13 +582,14 @@ final class Kampachi_Master_Settings
             'smtp' => ['smtp_enabled', 'smtp_host', 'smtp_port', 'smtp_encryption', 'smtp_auth', 'smtp_username', 'smtp_from_email', 'smtp_from_name'],
             'languages' => ['language_provider', 'languages', 'auto_translate'],
             'github' => ['github_repository', 'github_branch'],
-            'tracking' => ['gtm_enabled', 'gtm_container_id'],
+            'tracking' => ['gtm_enabled', 'gtm_container_id', 'meta_pixel_enabled', 'meta_pixel_id'],
             'config' => [],
         };
         $numbers = ['menu_gap' => [0, 80], 'menu_font_size' => [8, 40], 'before_opacity' => [0, 100], 'after_opacity' => [0, 100], 'before_blur' => [0, 35], 'after_blur' => [0, 35], 'smtp_port' => [1, 65535]];
         foreach (['h1', 'h2', 'h3', 'h4', 'h5', 'paragraph', 'span', 'link'] as $part) {
             $numbers[$part . '_size'] = [8, 100];
         }
+        $checkboxes = ['link_underline', 'smtp_enabled', 'smtp_auth', 'auto_translate', 'gtm_enabled', 'meta_pixel_enabled'];
         foreach ($fields as $key) {
             $value = $raw[$key] ?? null;
             if ($key === 'languages') {
@@ -497,7 +597,7 @@ final class Kampachi_Master_Settings
                 $all[$key] = array_values(array_unique(array_merge(['en'], array_intersect(array_keys(self::LANGUAGES), $requested))));
                 continue;
             }
-            if ($key === 'link_underline' || $key === 'smtp_enabled' || $key === 'smtp_auth' || $key === 'auto_translate' || $key === 'gtm_enabled') {
+            if (in_array($key, $checkboxes, true)) {
                 $all[$key] = $value === '1' ? '1' : '0';
                 continue;
             }
@@ -527,6 +627,8 @@ final class Kampachi_Master_Settings
             } elseif ($key === 'gtm_container_id') {
                 $value = strtoupper($value);
                 $all[$key] = preg_match('/^GTM-[A-Z0-9]{4,20}$/', $value) ? $value : '';
+            } elseif ($key === 'meta_pixel_id') {
+                $all[$key] = preg_match('/\A[0-9]+\z/', $value) ? $value : '';
             } elseif ($key === 'github_repository') {
                 $all[$key] = preg_match('~^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$~', $value) ? $value : '';
             } elseif ($key === 'github_branch') {
@@ -621,20 +723,17 @@ final class Kampachi_Master_Settings
             '--kampachi-font-family:' . $font . ';--kampachi-font-h1:' . $sizes['h1'] . 'px;--kampachi-font-h2:' . $sizes['h2'] . 'px;' .
             '--kampachi-font-h3:' . $sizes['h3'] . 'px;--kampachi-font-h4:' . $sizes['h4'] . 'px;--kampachi-font-h5:' . $sizes['h5'] . 'px;' .
             '--kampachi-font-paragraph:' . $sizes['paragraph'] . 'px;--kampachi-font-body:' . $sizes['paragraph'] . 'px;' .
+            '--kampachi-font-link:' . $sizes['link'] . 'px;' .
             '--kc-menu-gap:' . $menuGap . 'px;--kc-menu-font:' . $menuFont . ';--kc-menu-size:' . $menuSize . 'px;--kc-menu-color:' . $menuColor . ';}' .
             'html body,html body *:not(.dashicons):not(.ab-icon):not(.fa):not(.fas):not(.far):not(.fab):not(svg):not(svg *){font-family:var(--kampachi-font-family)!important;}' .
             'html body h1{font-size:var(--kampachi-font-h1)!important;}html body h2{font-size:var(--kampachi-font-h2)!important;}' .
             'html body h3{font-size:var(--kampachi-font-h3)!important;}html body h4{font-size:var(--kampachi-font-h4)!important;}' .
             'html body h5{font-size:var(--kampachi-font-h5)!important;}html body p{font-size:var(--kampachi-font-paragraph)!important;}' .
-            'html body main span:not([class]),html body .kampachi-editor-content span:not([class]){font-size:' . $sizes['span'] . 'px!important;}' .
-            'html body main a:not(.button):not(.btn):not([class]),html body .kampachi-editor-content a{font-size:' . $sizes['link'] . 'px!important;color:' . $linkColor . '!important;text-decoration:' . $underline . '!important;text-decoration-color:' . $linkColor . '!important;}' .
+            'html body main span:not([class],a *),html body .kampachi-editor-content span:not([class],a *){font-size:' . $sizes['span'] . 'px!important;}' .
+            'html body main a:not(.button):not(.btn):not([class]),html body .kampachi-editor-content a{color:' . $linkColor . '!important;text-decoration:' . $underline . '!important;text-decoration-color:' . $linkColor . '!important;}' .
             '.site-header,.site-header:not(.is-scrolled){background:' . $before . '!important;backdrop-filter:blur(' . $beforeBlur . 'px)!important;-webkit-backdrop-filter:blur(' . $beforeBlur . 'px)!important;}' .
             '.site-header.is-scrolled{background:' . $after . '!important;backdrop-filter:blur(' . $afterBlur . 'px)!important;-webkit-backdrop-filter:blur(' . $afterBlur . 'px)!important;}' .
             '.menu-overlay .nav-list{gap:var(--kc-menu-gap)!important;}' .
-            'body.kc-has-translations .site-header .language-wrap{display:block!important;margin-right:12px;}' .
-            'body.kc-has-translations .language-button{display:flex;align-items:center;gap:4px;border:0;background:transparent;color:white;cursor:pointer;padding:10px;font-size:13px;}' .
-            'body.kc-has-translations .language-popover{background:#fff;box-shadow:0 10px 28px rgba(0,0,0,.25);z-index:90;}' .
-            'body.kc-has-translations .language-popover a{display:block;padding:9px 12px;color:#222;text-decoration:none;white-space:nowrap;font-size:13px;}' .
             '.menu-overlay .nav-link,.menu-overlay .nav-list>li>a,.menu-overlay .nav-dropdown-toggle{font-family:var(--kc-menu-font)!important;font-size:var(--kc-menu-size)!important;color:var(--kc-menu-color)!important;}' .
             '.menu-overlay.is-scrolled .nav-link,.menu-overlay.is-scrolled .nav-list>li>a,.menu-overlay.is-scrolled .nav-dropdown-toggle{color:var(--kc-menu-color)!important;}' .
             '@media(max-width:1199px){.menu-overlay .nav-list{gap:var(--kc-menu-gap)!important;}}' .
