@@ -132,7 +132,7 @@ final class Site_Language
 
     public static function url(string $url): string
     {
-        if ($url === '' || ! self::active() || str_starts_with($url, '#')) {
+        if ($url === '' || str_starts_with($url, '#')) {
             return $url;
         }
 
@@ -148,19 +148,31 @@ final class Site_Language
         if ($basePath !== '' && ($path === $basePath || str_starts_with($path, $basePath . '/'))) {
             $path = ltrim(substr($path, strlen($basePath)), '/');
         }
-        $postId = url_to_postid(home_url('/' . $path . (isset($parts['query']) ? '?' . $parts['query'] : '')));
-        if ($postId > 0) {
-            $post = get_post($postId);
-        } elseif ($path === '') {
-            $post = class_exists(Kampachi_Homepage::class) ? Kampachi_Homepage::master_page() : null;
+        $localized = self::active();
+        if (class_exists(Kampachi_Landings::class)
+            && in_array($path, [Kampachi_Landings::OFFERS_PATH, Kampachi_Landings::OFFERS_SLUG], true)
+        ) {
+            $post = Kampachi_Landings::page(Kampachi_Landings::OFFERS_SLUG);
+            if ($post?->post_status !== 'publish') {
+                return $url;
+            }
+        } elseif (! $localized) {
+            return $url;
         } else {
-            $post = get_page_by_path($path, OBJECT, ['page', 'kc_landing']);
+            $postId = url_to_postid(home_url('/' . $path . (isset($parts['query']) ? '?' . $parts['query'] : '')));
+            if ($postId > 0) {
+                $post = get_post($postId);
+            } elseif ($path === '') {
+                $post = class_exists(Kampachi_Homepage::class) ? Kampachi_Homepage::master_page() : null;
+            } else {
+                $post = get_page_by_path($path, OBJECT, ['page', 'kc_landing']);
+            }
         }
         if (! $post instanceof WP_Post) {
             return $url;
         }
 
-        $target = self::posts([$post])[0] ?? null;
+        $target = $localized ? (self::posts([$post])[0] ?? null) : $post;
         $permalink = $target !== null ? get_permalink($target) : '';
         if (! is_string($permalink) || $permalink === '') {
             return '';

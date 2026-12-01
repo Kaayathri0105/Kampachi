@@ -21,10 +21,25 @@ final class Kampachi_Landings
 {
     public const POST_TYPE = 'kc_landing';
 
+    public const OFFERS_PATH = 'offers';
+
+    public const OFFERS_SLUG = 'promotion';
+
+    public const SAKE_PATH = 'sake';
+
+    public const CATERING_PATH = 'catering-events';
+
+    private const DETAIL_REWRITE_VERSION = 'kampachi_detail_rewrites_v1';
+
+    private const LEGACY_DETAIL_PATHS = [
+        'sake-collection' => self::SAKE_PATH,
+        'private-events' => self::CATERING_PATH,
+    ];
+
     public const PAGES = [
-        'promotion' => 'Promotions',
-        'sake' => 'Sake',
-        'catering-events' => 'Catering & Events',
+        self::OFFERS_SLUG => 'Promotions',
+        self::SAKE_PATH => 'Sake',
+        self::CATERING_PATH => 'Catering & Events',
         'about-us' => 'About Us',
         'contact-us' => 'Contact Us',
         'careers' => 'Careers',
@@ -38,7 +53,9 @@ final class Kampachi_Landings
     {
         add_action('init', [self::class, 'register_type']);
         add_action('wp_loaded', [self::class, 'install']);
+        add_action('wp_loaded', [self::class, 'refresh_detail_rewrites'], 20);
         add_action('parse_request', [self::class, 'route']);
+        add_action('template_redirect', [self::class, 'redirect_legacy_routes'], 9);
         add_filter('post_type_link', [self::class, 'permalink'], 10, 4);
         add_action('add_meta_boxes_page', [self::class, 'register_box']);
         add_action('add_meta_boxes_' . self::POST_TYPE, [self::class, 'register_box']);
@@ -88,6 +105,9 @@ final class Kampachi_Landings
         }
 
         $slug = $leaveName ? '%postname%' : $post->post_name;
+        if ($post->post_name === self::OFFERS_SLUG) {
+            $slug = self::OFFERS_PATH;
+        }
 
         return home_url(user_trailingslashit('/' . $slug, 'single'));
     }
@@ -99,13 +119,65 @@ final class Kampachi_Landings
             return;
         }
 
-        $landing = self::page($slug);
-        if ($landing === null) {
+        $isOffersPath = $slug === self::OFFERS_PATH;
+        $landing = self::page($isOffersPath ? self::OFFERS_SLUG : $slug);
+        if ($landing === null || ($isOffersPath && $landing->post_status !== 'publish')) {
             return;
         }
 
         $query = array_intersect_key($request->query_vars, array_flip(['preview', 'page', 'cpage']));
         $request->query_vars = $query + ['post_type' => self::POST_TYPE, 'p' => $landing->ID];
+    }
+
+    public static function refresh_detail_rewrites(): void
+    {
+        if (get_option(self::DETAIL_REWRITE_VERSION) === '1') {
+            return;
+        }
+
+        flush_rewrite_rules(false);
+        update_option(self::DETAIL_REWRITE_VERSION, '1', false);
+    }
+
+    public static function redirect_legacy_routes(): void
+    {
+        global $wp;
+
+        if (is_preview() || ! in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET', 'HEAD'], true)) {
+            return;
+        }
+
+        [$prefix, $suffix] = array_pad(explode('/', $wp->request, 2), 2, '');
+        $path = self::LEGACY_DETAIL_PATHS[$prefix] ?? '';
+        $target = $path === ''
+            ? self::legacy_offers_destination($wp->request)
+            : home_url(user_trailingslashit('/' . $path . ($suffix !== '' ? '/' . $suffix : ''), 'single'));
+        if ($target === '' || untrailingslashit($target) === home_url('/' . $wp->request)) {
+            return;
+        }
+
+        $query = wp_parse_url(wp_unslash($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_QUERY);
+        if (is_string($query) && $query !== '') {
+            $target .= '?' . $query;
+        }
+
+        if (wp_safe_redirect($target, 301)) {
+            exit;
+        }
+    }
+
+    private static function legacy_offers_destination(string $path): string
+    {
+        if ($path !== self::OFFERS_SLUG || ! is_singular(self::POST_TYPE)) {
+            return '';
+        }
+
+        $post = get_queried_object();
+        if (! $post instanceof WP_Post || $post->post_name !== self::OFFERS_SLUG || $post->post_status !== 'publish') {
+            return '';
+        }
+
+        return get_permalink($post) ?: '';
     }
 
     public static function install(): void

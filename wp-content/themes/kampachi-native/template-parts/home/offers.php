@@ -61,7 +61,7 @@ $perView = Homepage_Content::items_per_view(
                 <?php endforeach; ?>
             </div>
         </div>
-        <?php $offersUrl = Site_Language::url(home_url('/promotion/')); ?>
+        <?php $offersUrl = Site_Language::url(home_url('/offers/')); ?>
         <?php if ($offersUrl !== '') : ?>
             <div class="view-all-wrap">
                 <a class="view-all-button" href="<?php echo esc_url($offersUrl); ?>"><?php echo esc_html(kampachi_native_label('more')); ?></a>

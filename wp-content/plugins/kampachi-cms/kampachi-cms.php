@@ -20,8 +20,8 @@ if (! defined('ABSPATH')) {
 final class Kampachi_CMS
 {
     private const TYPES = [
-        'kc_offer' => ['Offers & Events', 'Offer', 'dashicons-calendar-alt', 'offers'],
-        'kc_sake' => ['Sake Breweries', 'Sake Brewery', 'dashicons-products', 'sake-collection'],
+        'kc_offer' => ['Offers & Events', 'Offer', 'dashicons-calendar-alt', Kampachi_Landings::OFFERS_PATH],
+        'kc_sake' => ['Sake Breweries', 'Sake Brewery', 'dashicons-products', Kampachi_Landings::SAKE_PATH],
         'kc_outlet' => ['Outlets', 'Outlet', 'dashicons-location', 'outlets'],
         'kc_job' => ['Careers', 'Vacancy', 'dashicons-businessperson', 'vacancies'],
         Press::POST_TYPE => ['Press & Media', 'Press Article', 'dashicons-media-document', Press::PAGE_SLUG],
@@ -67,13 +67,14 @@ final class Kampachi_CMS
     {
         foreach (self::TYPES as $type => [$plural, $singular, $icon, $slug]) {
             $hasLandingPage = in_array($type, [Press::POST_TYPE, Awards::POST_TYPE], true);
+            $useRootSlug = $hasLandingPage || $type === 'kc_sake';
 
             register_post_type($type, [
                 'labels' => ['name' => $plural, 'singular_name' => $singular, 'add_new_item' => 'Add ' . $singular, 'edit_item' => 'Edit ' . $singular],
                 'public' => true,
                 'show_in_rest' => true,
                 'has_archive' => $type !== 'kc_outlet' && ! $hasLandingPage,
-                'rewrite' => $hasLandingPage ? ['slug' => $slug, 'with_front' => false] : ['slug' => $slug],
+                'rewrite' => $useRootSlug ? ['slug' => $slug, 'with_front' => false] : ['slug' => $slug],
                 'menu_icon' => $icon,
                 'show_in_menu' => $type === 'kc_prefecture' ? 'kampachi-47in27-module' : true,
                 'supports' => ['title', 'editor', 'thumbnail', 'excerpt', 'revisions', 'page-attributes'],

@@ -19,7 +19,7 @@ final class Catering
 {
     public const POST_TYPE = 'kc_event';
 
-    private const PAGE_SLUG = 'catering-events';
+    private const PAGE_SLUG = \Kampachi_Landings::CATERING_PATH;
 
     private const HERO_META_KEY = '_kampachi_catering_hero_media_ids';
 
@@ -71,7 +71,7 @@ final class Catering
             'show_in_rest' => true,
             'show_in_menu' => false,
             'has_archive' => false,
-            'rewrite' => ['slug' => 'private-events', 'with_front' => false],
+            'rewrite' => ['slug' => self::PAGE_SLUG, 'with_front' => false],
             'supports' => ['title', 'editor', 'excerpt', 'thumbnail', 'revisions', 'page-attributes'],
         ]);
     }
