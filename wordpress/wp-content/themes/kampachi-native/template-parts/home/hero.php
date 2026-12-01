@@ -35,3 +35,12 @@ $slides = is_callable([Kampachi_Homepage::class, 'displayed_slides'])
     ? Kampachi_Homepage::displayed_slides($kampachiHome, $videoSlides, $images)
     : ($images !== [] ? $images : $videoSlides);
 kampachi_native_render_hero($slides, '', 'Kampachi Japanese dining', 'home', autoplayVideo: true);
+
+if ($video !== null && in_array($video, $slides, true)) :
+    ?>
+    <aside class="kc-home-floating-player" data-kc-home-player hidden
+        aria-label="<?php esc_attr_e('Homepage video player', 'kampachi-native'); ?>">
+        <button type="button" data-kc-home-player-close
+            aria-label="<?php esc_attr_e('Close video player', 'kampachi-native'); ?>">&times;</button>
+    </aside>
+<?php endif; ?>
