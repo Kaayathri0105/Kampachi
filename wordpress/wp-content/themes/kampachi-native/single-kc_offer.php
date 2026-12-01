@@ -41,7 +41,7 @@ while (have_posts()) :
         <?php kampachi_native_render_hero($hero, '', get_the_title() . ' hero'); ?>
 
         <div class="kc-offer-inner">
-            <nav class="kc-offer-breadcrumb" aria-label="Breadcrumb"><?php $offersUrl = Site_Language::url(home_url('/promotion/')); ?>
+            <nav class="kc-offer-breadcrumb" aria-label="Breadcrumb"><?php $offersUrl = Site_Language::url(home_url('/offers/')); ?>
                 <?php if ($offersUrl !== '') : ?><a href="<?php echo esc_url($offersUrl); ?>"><?php echo esc_html(kampachi_native_label('offers')); ?></a><?php endif; ?><span aria-hidden="true">/</span><span aria-current="page"><?php echo esc_html(get_the_title()); ?></span></nav>
             <header class="kc-offer-introduction" id="offer-content">
                 <h1><?php echo esc_html(get_the_title()); ?></h1>
