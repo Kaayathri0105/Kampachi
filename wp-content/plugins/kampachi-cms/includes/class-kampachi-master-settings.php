@@ -20,7 +20,7 @@ final class Kampachi_Master_Settings
         'smtp' => 'SMTP Mail',
         'languages' => 'Languages',
         'github' => 'GitHub',
-        'tracking' => 'Tracking / GTM',
+        'tracking' => 'Tracking',
         'config' => 'WP Config',
     ];
 
@@ -84,8 +84,10 @@ final class Kampachi_Master_Settings
         'languages' => ['en'],
         'github_repository' => '',
         'github_branch' => 'main',
-        'gtm_enabled' => '0',
-        'gtm_container_id' => '',
+        'gtm_enabled' => '1',
+        'gtm_container_id' => 'GTM-5BJSRD83',
+        'meta_pixel_enabled' => '1',
+        'meta_pixel_id' => '1368715257650151',
     ];
 
     public static function boot(): void
@@ -97,8 +99,30 @@ final class Kampachi_Master_Settings
         add_action('wp_enqueue_scripts', [self::class, 'frontend_css'], 999);
         add_action('phpmailer_init', [self::class, 'configure_mail'], 20);
         add_filter('upload_mimes', [self::class, 'allow_ttf_for_admins']);
+        add_action('wp_loaded', [self::class, 'import_tracking_defaults']);
         add_action('wp_head', [self::class, 'render_gtm_head'], 1);
         add_action('wp_body_open', [self::class, 'render_gtm_body'], 1);
+        add_action('wp_head', [self::class, 'render_meta_pixel_head'], 2);
+        add_action('wp_body_open', [self::class, 'render_meta_pixel_body'], 2);
+    }
+
+    public static function import_tracking_defaults(): void
+    {
+        $stored = get_option(self::OPTION, []);
+        $stored = is_array($stored) ? $stored : [];
+        if (($stored['tracking_defaults_imported'] ?? '') === '1') {
+            return;
+        }
+
+        $container = $stored['gtm_container_id'] ?? '';
+        $container = is_string($container) ? strtoupper(trim($container)) : '';
+        if ($container === '' || $container === self::DEFAULTS['gtm_container_id']) {
+            $stored['gtm_enabled'] = self::DEFAULTS['gtm_enabled'];
+            $stored['gtm_container_id'] = self::DEFAULTS['gtm_container_id'];
+        }
+
+        $stored['tracking_defaults_imported'] = '1';
+        update_option(self::OPTION, $stored);
     }
 
     /** @return array<string, mixed> */
@@ -171,7 +195,7 @@ final class Kampachi_Master_Settings
         $tab = array_key_exists($tab, self::TABS) ? $tab : 'menu';
         $values = self::settings();
         echo '<div class="wrap kc-master"><h1>Kampachi Master Settings</h1>';
-        echo '<p>One source for site-wide navigation, typography, email, languages, GTM tracking and protected integration configuration. Existing content remains editable in its current modules.</p>';
+        echo '<p>One source for site-wide navigation, typography, email, languages, tracking and protected integration configuration. Existing content remains editable in its current modules.</p>';
 
         if (isset($_GET['updated']) && $_GET['updated'] === '1') {
             echo '<div class="notice notice-success is-dismissible"><p>Master settings saved successfully.</p></div>';
@@ -350,6 +374,11 @@ final class Kampachi_Master_Settings
         if ($id !== '') {
             echo '<p><strong>Validated container:</strong> <code>' . esc_html($id) . '</code></p>';
         }
+
+        echo '<h2>Meta Pixel</h2><table class="form-table"><tbody>';
+        self::checkbox_field($values, 'meta_pixel_enabled', 'Enable Meta Pixel PageView');
+        self::text_field($values, 'meta_pixel_id', 'Meta Pixel ID');
+        echo '</tbody></table>';
     }
 
     /** @param array<string, mixed> $settings */
@@ -390,6 +419,74 @@ final class Kampachi_Master_Settings
 
         echo '<!-- Google Tag Manager (noscript): Kampachi Master Settings -->' . "\n";
         echo '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=' . esc_attr($id) . '" height="0" width="0" style="display:none;visibility:hidden" title="Google Tag Manager"></iframe></noscript>' . "\n";
+    }
+
+    private static function meta_pixel_id(): string
+    {
+        $settings = self::settings();
+        $id = $settings['meta_pixel_id'] ?? '';
+
+        return $settings['meta_pixel_enabled'] === '1' && is_string($id) && preg_match('/\A[0-9]+\z/', $id)
+            ? $id
+            : '';
+    }
+
+    public static function render_meta_pixel_head(): void
+    {
+        $id = self::meta_pixel_id();
+        if ($id === '') {
+            return;
+        }
+
+        $pixelId = wp_json_encode($id);
+        wp_print_inline_script_tag(
+            <<<JS
+            (function (window, document) {
+                if (window.fbq) {
+                    return;
+                }
+
+                var fbq = window.fbq = function () {
+                    if (fbq.callMethod) {
+                        fbq.callMethod.apply(fbq, arguments);
+                    } else {
+                        fbq.queue.push(arguments);
+                    }
+                };
+
+                window._fbq = window._fbq || fbq;
+                fbq.push = fbq;
+                fbq.loaded = true;
+                fbq.version = '2.0';
+                fbq.queue = [];
+
+                var script = document.createElement('script');
+                script.async = true;
+                script.src = 'https://connect.facebook.net/en_US/fbevents.js';
+                document.head.appendChild(script);
+            })(window, document);
+
+            fbq('init', {$pixelId});
+            fbq('track', 'PageView');
+            JS
+        );
+    }
+
+    public static function render_meta_pixel_body(): void
+    {
+        $id = self::meta_pixel_id();
+        if ($id === '') {
+            return;
+        }
+
+        $url = add_query_arg(
+            ['id' => $id, 'ev' => 'PageView', 'noscript' => '1'],
+            'https://www.facebook.com/tr'
+        );
+        printf(
+            '<noscript><img src="%s" width="1" height="1" style="display:none" alt=""></noscript>' . "\n",
+            esc_url($url)
+        );
     }
 
     /** @param array<string, mixed> $values */
@@ -485,13 +582,14 @@ final class Kampachi_Master_Settings
             'smtp' => ['smtp_enabled', 'smtp_host', 'smtp_port', 'smtp_encryption', 'smtp_auth', 'smtp_username', 'smtp_from_email', 'smtp_from_name'],
             'languages' => ['language_provider', 'languages', 'auto_translate'],
             'github' => ['github_repository', 'github_branch'],
-            'tracking' => ['gtm_enabled', 'gtm_container_id'],
+            'tracking' => ['gtm_enabled', 'gtm_container_id', 'meta_pixel_enabled', 'meta_pixel_id'],
             'config' => [],
         };
         $numbers = ['menu_gap' => [0, 80], 'menu_font_size' => [8, 40], 'before_opacity' => [0, 100], 'after_opacity' => [0, 100], 'before_blur' => [0, 35], 'after_blur' => [0, 35], 'smtp_port' => [1, 65535]];
         foreach (['h1', 'h2', 'h3', 'h4', 'h5', 'paragraph', 'span', 'link'] as $part) {
             $numbers[$part . '_size'] = [8, 100];
         }
+        $checkboxes = ['link_underline', 'smtp_enabled', 'smtp_auth', 'auto_translate', 'gtm_enabled', 'meta_pixel_enabled'];
         foreach ($fields as $key) {
             $value = $raw[$key] ?? null;
             if ($key === 'languages') {
@@ -499,7 +597,7 @@ final class Kampachi_Master_Settings
                 $all[$key] = array_values(array_unique(array_merge(['en'], array_intersect(array_keys(self::LANGUAGES), $requested))));
                 continue;
             }
-            if ($key === 'link_underline' || $key === 'smtp_enabled' || $key === 'smtp_auth' || $key === 'auto_translate' || $key === 'gtm_enabled') {
+            if (in_array($key, $checkboxes, true)) {
                 $all[$key] = $value === '1' ? '1' : '0';
                 continue;
             }
@@ -529,6 +627,8 @@ final class Kampachi_Master_Settings
             } elseif ($key === 'gtm_container_id') {
                 $value = strtoupper($value);
                 $all[$key] = preg_match('/^GTM-[A-Z0-9]{4,20}$/', $value) ? $value : '';
+            } elseif ($key === 'meta_pixel_id') {
+                $all[$key] = preg_match('/\A[0-9]+\z/', $value) ? $value : '';
             } elseif ($key === 'github_repository') {
                 $all[$key] = preg_match('~^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$~', $value) ? $value : '';
             } elseif ($key === 'github_branch') {
