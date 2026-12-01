@@ -448,9 +448,9 @@ final class Kampachi_Homepage
         };
     }
 
-    public static function hero_controls(int $count, bool $hasVideo): void
+    public static function hero_controls(int $count, bool $hasVideo, bool $hasImageViewer = false): void
     {
-        if ($count < 2 && ! $hasVideo) {
+        if ($count < 2 && ! $hasVideo && ! $hasImageViewer) {
             return;
         }
 
@@ -469,6 +469,14 @@ final class Kampachi_Homepage
             echo '<button type="button" data-kc-hero-prev aria-label="Previous slide">&#8592;</button>';
             echo '<span class="kc-home-hero-count" data-kc-hero-count aria-live="off">01 / ' . esc_html($total) . '</span>';
             echo '<button type="button" data-kc-hero-next aria-label="Next slide">&#8594;</button>';
+        }
+        if ($hasImageViewer) {
+            echo '<button type="button" data-kc-hero-enlarge aria-haspopup="dialog" aria-label="'
+                . esc_attr__('Enlarge banner image', 'kampachi-homepage') . '" hidden>';
+            echo '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"'
+                . ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">';
+            echo '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>';
+            echo '</svg></button>';
         }
         echo '</div>';
     }

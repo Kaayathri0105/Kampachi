@@ -10,7 +10,9 @@ if (! defined('ABSPATH') || empty($args['slides'])) {
 
 $slides = $args['slides'];
 $count = count($slides);
-$hasVideo = in_array('video', array_column($slides, 'type'), true);
+$types = array_column($slides, 'type');
+$hasVideo = in_array('video', $types, true);
+$hasImage = in_array('image', $types, true);
 $autoplayVideo = $hasVideo && ($args['autoplay_video'] ?? false);
 $label = $args['label'];
 ?>
@@ -63,6 +65,21 @@ $label = $args['label'];
         </div>
     <?php endforeach; ?>
     <?php if (is_callable([Kampachi_Homepage::class, 'hero_controls'])) : ?>
-        <?php Kampachi_Homepage::hero_controls($count, $hasVideo); ?>
+        <?php Kampachi_Homepage::hero_controls($count, $hasVideo, $hasImage); ?>
+    <?php endif; ?>
+    <?php if ($hasImage) : ?>
+        <dialog class="kc-hero-viewer" data-kc-hero-viewer
+            aria-label="<?php esc_attr_e('Banner image viewer', 'kampachi-native'); ?>">
+            <div class="kc-hero-viewer-actions">
+                <button type="button" data-kc-hero-zoom aria-pressed="false">
+                    <?php esc_html_e('Zoom', 'kampachi-native'); ?>
+                </button>
+                <form method="dialog">
+                    <button type="submit" aria-label="<?php esc_attr_e('Close image viewer', 'kampachi-native'); ?>"
+                        autofocus>&times;</button>
+                </form>
+            </div>
+            <div class="kc-hero-viewer-media" data-kc-hero-viewer-media></div>
+        </dialog>
     <?php endif; ?>
 </section>

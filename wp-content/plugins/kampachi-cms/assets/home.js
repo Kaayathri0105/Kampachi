@@ -1,6 +1,71 @@
 (function () {
     'use strict';
 
+    const mobile = window.matchMedia('(max-width: 767px)');
+
+    function floatingVideoPlayer(hero) {
+        const player = hero.nextElementSibling;
+        if (!player?.matches('[data-kc-home-player]') || !('IntersectionObserver' in window)) return null;
+
+        const placeholder = document.createElement('div');
+        placeholder.setAttribute('aria-hidden', 'true');
+        let activeVideo;
+        let docked;
+        let aboveViewport = false;
+        let dismissed = false;
+
+        document.body.append(player);
+
+        function move(video, parent, before = null) {
+            const playing = !video.paused;
+            if (parent.moveBefore) {
+                parent.moveBefore(video, before);
+            } else {
+                parent.insertBefore(video, before);
+            }
+            if (playing && video.paused) video.play().catch(() => {});
+        }
+
+        function restore() {
+            if (!docked) return;
+
+            docked.controls = false;
+            move(docked, placeholder.parentNode, placeholder);
+            placeholder.remove();
+            player.hidden = true;
+            docked = null;
+        }
+
+        function update() {
+            if (docked && (docked !== activeVideo || !aboveViewport)) restore();
+            if (!activeVideo || !aboveViewport || dismissed || docked) return;
+
+            const { videoWidth, videoHeight } = activeVideo;
+            placeholder.style.aspectRatio = videoWidth && videoHeight ? `${videoWidth} / ${videoHeight}` : '16 / 9';
+            activeVideo.before(placeholder);
+            docked = activeVideo;
+            player.hidden = false;
+            move(docked, player);
+            docked.controls = true;
+        }
+
+        new IntersectionObserver(([entry]) => {
+            aboveViewport = !entry.isIntersecting && entry.boundingClientRect.bottom <= 0;
+            update();
+        }).observe(hero);
+
+        player.querySelector('[data-kc-home-player-close]').addEventListener('click', () => {
+            dismissed = true;
+            docked?.pause();
+            restore();
+        });
+
+        return (video) => {
+            activeVideo = video;
+            update();
+        };
+    }
+
     document.querySelectorAll('[data-kc-home-hero]').forEach(function (hero) {
         const slides = Array.from(hero.querySelectorAll('[data-kc-hero-slide]'));
         if (!slides.length) return;
@@ -11,9 +76,13 @@
         const count = hero.querySelector('[data-kc-hero-count]');
         const previous = hero.querySelector('[data-kc-hero-prev]');
         const next = hero.querySelector('[data-kc-hero-next]');
+        const enlarge = hero.querySelector('[data-kc-hero-enlarge]');
+        const viewer = hero.querySelector('[data-kc-hero-viewer]');
+        const canShowViewer = enlarge && typeof viewer?.showModal === 'function';
         const imageDelay = Number(hero.dataset.kcHeroImageDelay) || 7500;
         const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
         const autoplayVideo = hero.hasAttribute('data-kc-hero-video-autoplay');
+        const updateFloatingVideo = floatingVideoPlayer(hero);
         let index = 0;
         let timer;
         let muted = true;
@@ -27,12 +96,14 @@
                 sound.dataset.muted = String(muted);
                 sound.setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute sound');
             }
-            if (controls) controls.hidden = slides.length === 1 && (!sound || sound.hidden);
+            if (enlarge) enlarge.hidden = !canShowViewer || !mobile.matches || !slides[index].querySelector('.hero-cms-photo');
+            if (controls) controls.hidden = slides.length === 1 && (!sound || sound.hidden) && (!enlarge || enlarge.hidden);
+            updateFloatingVideo?.(videos[index]);
         }
 
         function scheduleNext(delay = imageDelay) {
             window.clearTimeout(timer);
-            if (slides.length > 1 && !motion.matches && !document.hidden
+            if (slides.length > 1 && !motion.matches && !document.hidden && !viewer?.open
                 && !slides[index].querySelector('[data-kc-hero-link]:focus')) {
                 timer = window.setTimeout(() => showSlide(index + 1), delay);
             }
@@ -84,6 +155,41 @@
 
         if (previous) previous.addEventListener('click', () => showSlide(index - 1));
         if (next) next.addEventListener('click', () => showSlide(index + 1));
+        if (canShowViewer) {
+            const media = viewer.querySelector('[data-kc-hero-viewer-media]');
+            const zoom = viewer.querySelector('[data-kc-hero-zoom]');
+            const photo = document.createElement('img');
+            document.body.append(viewer);
+
+            enlarge.addEventListener('click', () => {
+                const activePhoto = slides[index].querySelector('.hero-cms-photo');
+                if (!activePhoto || viewer.open) return;
+
+                photo.src = activePhoto.currentSrc || activePhoto.src;
+                photo.alt = activePhoto.alt || hero.getAttribute('aria-label') || '';
+                media.append(photo);
+                window.clearTimeout(timer);
+                viewer.showModal();
+            });
+
+            zoom.addEventListener('click', () => {
+                const zoomed = viewer.classList.toggle('is-zoomed');
+                zoom.setAttribute('aria-pressed', String(zoomed));
+                media.scrollTo((media.scrollWidth - media.clientWidth) / 2, (media.scrollHeight - media.clientHeight) / 2);
+            });
+
+            viewer.addEventListener('close', () => {
+                viewer.classList.remove('is-zoomed');
+                zoom.setAttribute('aria-pressed', 'false');
+                photo.remove();
+                scheduleNext();
+            });
+
+            mobile.addEventListener('change', () => {
+                if (!mobile.matches && viewer.open) viewer.close();
+                updateControls();
+            });
+        }
         hero.querySelectorAll('[data-kc-hero-link]').forEach(link => {
             link.addEventListener('focus', () => window.clearTimeout(timer));
             link.addEventListener('blur', () => scheduleNext());

@@ -350,6 +350,117 @@ body main:has(:is(
         gap: 8px;
         padding: 12px 18px;
     }
+
+    .kc-shared-hero .kc-home-hero-count {
+        display: none;
+    }
+}
+
+.kc-hero-viewer {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 100%;
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    background: #000;
+    color: #fff;
+}
+
+.kc-hero-viewer[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+}
+
+html:has(.kc-hero-viewer[open]) {
+    overflow: hidden;
+}
+
+.kc-hero-viewer-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px 12px;
+}
+
+.kc-hero-viewer-actions button {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    padding: 0 12px;
+    border: 1px solid #aaa;
+    border-radius: 4px;
+    background: #191919;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.kc-hero-viewer-actions button[aria-pressed="true"] {
+    background: #fff;
+    color: #000;
+}
+
+.kc-hero-viewer-media {
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.kc-hero-viewer-media > img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+}
+
+.kc-hero-viewer.is-zoomed .kc-hero-viewer-media > img {
+    inline-size: 200%;
+    max-inline-size: none;
+    block-size: auto;
+}
+
+.kc-home-floating-player {
+    position: fixed;
+    z-index: 49;
+    inset: auto max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) auto;
+    inline-size: min(360px, calc(100% - 28px), max(230px, 35vw));
+    overflow: hidden;
+    border: 1px solid #ffffff4d;
+    border-radius: 8px;
+    background: #000;
+    color: #fff;
+    box-shadow: 0 6px 24px #0006;
+}
+
+.kc-home-floating-player[hidden] {
+    display: none;
+}
+
+.kc-home-floating-player > video {
+    position: static;
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    max-block-size: 32vh;
+    object-fit: contain;
+}
+
+.kc-home-floating-player > button {
+    position: absolute;
+    z-index: 1;
+    inset: 4px 4px auto auto;
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    border: 1px solid #ffffff80;
+    border-radius: 50%;
+    background: #000c;
+    color: inherit;
+    font: 24px/1 sans-serif;
+    cursor: pointer;
 }
 
 /* Keep native scrollbars hidden even when other styles customise scrollbar parts. */
