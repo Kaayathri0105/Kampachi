@@ -225,9 +225,9 @@
 .kc-catering-detail-photo.kc-motion-down { --kb-start-x: 0%; --kb-end-x: 0%; --kb-start-y: -2%; --kb-end-y: 2%; }
 .kc-catering-detail-photo.kc-motion-zoom-out { --kb-start-scale: 1.16; --kb-end-scale: 1.08; }
 
-/* Full-screen banners follow the visible viewport, including mobile browser chrome.
+/* Full-screen banners follow the visible viewport, including browser chrome.
  * Important overrides legacy template styles and module min/max-height clamps.
- * Slides and their media continue to fill these clipping containers.
+ * Slides and their media fill these clipping containers by default.
  */
 body :is(
     .hero,
@@ -298,6 +298,51 @@ body:has(main :is(
     box-shadow: none !important;
     -webkit-backdrop-filter: blur(12px) !important;
     backdrop-filter: blur(12px) !important;
+}
+
+@media (max-width: 767px) {
+    /* The fixed header includes the section navigation on module pages. */
+    body main:has(.kc-shared-hero) {
+        padding-top: calc(var(--header-height) + var(--header-section-nav-height, 0px)) !important;
+    }
+
+    body .hero.kc-shared-hero {
+        height: auto !important;
+    }
+
+    .kc-shared-hero .hero-cms-slide {
+        transition: none;
+    }
+
+    .kc-shared-hero .hero-cms-slide.is-active {
+        position: relative;
+    }
+
+    .kc-shared-hero .hero-cms-slide.is-active .kc-hero-image-link {
+        position: relative;
+    }
+
+    .kc-shared-hero .hero-cms-slide.is-active :is(.hero-cms-photo, .hero-video) {
+        position: static;
+        height: auto;
+        aspect-ratio: auto 16 / 9;
+        object-fit: contain;
+    }
+
+    /* Pan and zoom crop the source even when its element uses the native ratio. */
+    .kc-shared-hero .hero-cms-slide.is-active .hero-cms-photo {
+        animation: none;
+        transform: none;
+    }
+
+    .hero.kc-shared-hero::after {
+        height: 30%;
+    }
+
+    .kc-shared-hero .hero-cms-copy {
+        gap: 8px;
+        padding: 12px 18px;
+    }
 }
 
 /* Keep native scrollbars hidden even when other styles customise scrollbar parts. */
