@@ -632,8 +632,8 @@ function kampachi_native_outlet_enquiry_url(int $outletId): string
 {
     return match (Outlets::locationName($outletId)) {
         'EQ Kuala Lumpur' => 'https://wa.me/60122789110',
-        'Plaza33 Petaling Jaya' => 'https://wa.me/60126758860',
-        'Pavilion Kuala Lumpur' => 'https://wa.me/60123740886',
+        'Plaza33 Petaling Jaya' => 'https://wa.me/60123740886',
+        'Pavilion Kuala Lumpur' => 'https://wa.me/60122280886',
         default => Site_Language::url((string) get_permalink($outletId)),
     };
 }
