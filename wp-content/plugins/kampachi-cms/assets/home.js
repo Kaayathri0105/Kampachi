@@ -3,7 +3,7 @@
 
     const mobile = window.matchMedia('(max-width: 767px)');
 
-    function floatingVideoPlayer(hero) {
+    function floatingVideoPlayer(hero, resumeVisibleVideo) {
         const player = hero.nextElementSibling;
         if (!player?.matches('[data-kc-home-player]') || !('IntersectionObserver' in window)) return null;
 
@@ -14,6 +14,7 @@
         let swipeStart = null;
         let aboveViewport = false;
         let dismissed = false;
+        let playWhenVisible = true;
 
         player.style.touchAction = 'pan-y pinch-zoom';
         document.body.append(player);
@@ -25,7 +26,13 @@
             } else {
                 parent.insertBefore(video, before);
             }
-            if (playing && video.paused) video.play().catch(() => {});
+            if (playing) {
+                window.requestAnimationFrame(() => {
+                    if (video.parentNode === parent && video.paused && !document.hidden) {
+                        video.play().catch(() => {});
+                    }
+                });
+            }
         }
 
         function restore() {
@@ -55,10 +62,19 @@
         new IntersectionObserver(([entry]) => {
             aboveViewport = !entry.isIntersecting && entry.boundingClientRect.bottom <= 0;
             update();
+
+            if (entry.isIntersecting && playWhenVisible) {
+                playWhenVisible = false;
+                resumeVisibleVideo();
+            } else if (aboveViewport && dismissed && activeVideo && !activeVideo.paused) {
+                playWhenVisible = true;
+                activeVideo.pause();
+            }
         }).observe(hero);
 
         function dismiss() {
             dismissed = true;
+            playWhenVisible = true;
             docked?.pause();
             restore();
         }
@@ -71,8 +87,8 @@
 
             const touch = event.touches[0];
             const bounds = player.getBoundingClientRect();
-            // Leave the bottom half available for native playback controls.
-            if (touch.clientY < bounds.top + bounds.height / 2) swipeStart = touch;
+            // Keep swipe handling above the native playback controls.
+            if (touch.clientY <= bounds.top + bounds.height * 0.6) swipeStart = touch;
         }, { passive: true });
 
         player.addEventListener('touchcancel', () => {
@@ -83,19 +99,23 @@
             const from = swipeStart;
             const to = event.changedTouches[0];
             swipeStart = null;
-            if (!docked || !from || !to || to.identifier !== from.identifier || !event.cancelable) return;
+            if (!docked || !from || !to || to.identifier !== from.identifier) return;
 
-            const dx = to.clientX - from.clientX;
-            const dy = to.clientY - from.clientY;
-            if (dx < 44 || dx < Math.abs(dy) * 1.5) return;
+            const distanceX = Math.abs(to.clientX - from.clientX);
+            const distanceY = Math.abs(to.clientY - from.clientY);
+            if (distanceX < 44 || distanceX < distanceY * 1.5) return;
 
-            event.preventDefault();
+            if (event.cancelable) event.preventDefault();
             dismiss();
         }, { passive: false });
 
-        return (video) => {
-            activeVideo = video;
-            update();
+        return {
+            setVideo(video) {
+                activeVideo = video;
+                if (video && dismissed && aboveViewport) playWhenVisible = true;
+                update();
+            },
+            isSuspended: () => dismissed && aboveViewport
         };
     }
 
@@ -115,7 +135,7 @@
         const imageDelay = Number(hero.dataset.kcHeroImageDelay) || 7500;
         const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
         const autoplayVideo = hero.hasAttribute('data-kc-hero-video-autoplay');
-        const updateFloatingVideo = floatingVideoPlayer(hero);
+        const floatingVideo = floatingVideoPlayer(hero, resumeVisibleVideo);
         let index = 0;
         let timer;
         let muted = true;
@@ -131,7 +151,7 @@
             }
             if (enlarge) enlarge.hidden = !canShowViewer || !mobile.matches || !slides[index].querySelector('.hero-cms-photo');
             if (controls) controls.hidden = slides.length === 1 && (!sound || sound.hidden) && (!enlarge || enlarge.hidden);
-            updateFloatingVideo?.(videos[index]);
+            floatingVideo?.setVideo(videos[index]);
         }
 
         function scheduleNext(delay = imageDelay) {
@@ -140,6 +160,14 @@
                 && !slides[index].querySelector('[data-kc-hero-link]:focus')) {
                 timer = window.setTimeout(() => showSlide(index + 1), delay);
             }
+        }
+
+        function resumeVisibleVideo() {
+            if (!autoplayVideo || !videos[index]?.paused || document.hidden) return;
+
+            muted = true;
+            updateControls();
+            startActive();
         }
 
         function startActive() {
@@ -151,8 +179,9 @@
                 scheduleNext();
                 return;
             }
-            if (motion.matches && !autoplayVideo) return;
+            if (floatingVideo?.isSuspended() || (motion.matches && !autoplayVideo)) return;
 
+            if (autoplayVideo) video.playsInline = true;
             video.muted = muted;
             video.play().catch(() => {
                 if (index !== activeIndex || document.hidden || (motion.matches && !autoplayVideo)) return;
