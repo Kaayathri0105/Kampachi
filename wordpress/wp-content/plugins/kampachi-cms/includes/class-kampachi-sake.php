@@ -154,6 +154,7 @@ final class Sake
             Seo::renderLandingPanel($page, 'Sake Landing Page SEO');
             echo '</form>';
             self::render_intro($page);
+            self::render_faq($page);
         } else {
             echo '<div class="notice notice-warning inline"><p>The Sake landing could not be loaded. Make sure you have permission to edit it.</p></div>';
         }
@@ -174,6 +175,7 @@ final class Sake
             'intro' => 'Section 1 saved successfully.',
             'order' => 'Sake post order saved.',
             'seo' => 'Sake landing page SEO saved.',
+            'faq' => 'FAQ saved.',
         ];
         if (isset($messages[$saved])) {
             echo '<div class="notice notice-success is-dismissible"><p>';
@@ -217,6 +219,18 @@ final class Sake
 
         submit_button('Save Section 1');
         echo '</form></section>';
+    }
+
+    private static function render_faq(WP_Post $page): void
+    {
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+        echo '<input type="hidden" name="action" value="kampachi_save_sake_landing">';
+        echo '<input type="hidden" name="section" value="faq">';
+        \Kampachi_Translations::render_dashboard_language($page);
+        wp_nonce_field('kampachi_save_sake_landing', 'kampachi_sake_landing_nonce');
+        LandingFaq::renderPanel(LandingFaq::forPost($page->ID), 'kc-catering-section');
+        submit_button('Save FAQ');
+        echo '</form>';
     }
 
     private static function render_hero_picker(WP_Post $page): void
@@ -376,6 +390,13 @@ final class Sake
             Seo::saveLandingPanel($page);
             \Kampachi_Translations::on_save($page->ID, $page);
             wp_safe_redirect(add_query_arg('sake_saved', 'seo', $url) . '#kc-section-seo');
+            exit;
+        }
+
+        if (($_POST['section'] ?? '') === 'faq') {
+            LandingFaq::savePost($page);
+            \Kampachi_Translations::on_save($page->ID, $page);
+            wp_safe_redirect(add_query_arg('sake_saved', 'faq', $url) . '#kc-section-faq');
             exit;
         }
 

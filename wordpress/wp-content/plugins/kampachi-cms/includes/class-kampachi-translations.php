@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Kampachi\CMS\Awards;
+use Kampachi\CMS\LandingFaq;
 use Kampachi\CMS\Press;
 
 if (! defined('ABSPATH')) {
@@ -575,13 +576,17 @@ final class Kampachi_Translations
             return $metadata;
         }
 
+        $translate = static fn (array $texts): array|WP_Error => $provider === 'azure'
+            ? self::azure($texts, $language)
+            : self::deepl($texts, $language);
+        $faq = LandingFaq::translate(LandingFaq::forPost($source->ID), $translate);
+        if (is_wp_error($faq)) {
+            return $faq;
+        }
+
         $home = null;
         if (Kampachi_Homepage::master_page()?->ID === $source->ID) {
-            $home = Kampachi_Homepage::prepare_translation(
-                static fn (array $texts): array|WP_Error => $provider === 'azure'
-                    ? self::azure($texts, $language)
-                    : self::deepl($texts, $language)
-            );
+            $home = Kampachi_Homepage::prepare_translation($translate, $language);
             if (is_wp_error($home)) {
                 return $home;
             }
@@ -622,6 +627,9 @@ final class Kampachi_Translations
             }
             foreach ($metadata as $key => $value) {
                 update_post_meta($result, $key, wp_slash($value));
+            }
+            if ($faq !== []) {
+                LandingFaq::savePostTranslation($result, $faq);
             }
 
             if ($home !== null) {

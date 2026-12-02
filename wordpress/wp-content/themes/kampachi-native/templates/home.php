@@ -1609,6 +1609,7 @@ $kampachiHome = Homepage_Content::settings();
             <?php foreach (Homepage_Content::ordered_sections($kampachiHome) as $section) : ?>
                 <?php require get_theme_file_path('template-parts/home/' . $section . '.php'); ?>
             <?php endforeach; ?>
+            <?php get_template_part('template-parts/landing-faq', null, ['settings' => $kampachiHome['faq'] ?? []]); ?>
         </div>
     </main>
 

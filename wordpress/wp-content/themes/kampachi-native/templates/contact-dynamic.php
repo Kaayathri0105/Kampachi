@@ -50,4 +50,5 @@ $notice = kampachi_native_enquiry_message($status);
             <?php endif; ?>
         </section>
     </div>
+    <?php get_template_part('template-parts/landing-faq'); ?>
 </main>

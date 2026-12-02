@@ -42,4 +42,5 @@ $images = is_array($images) ? $images : [];
             <?php echo apply_filters('the_content', $post->post_content); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
         </section>
     <?php endif; ?>
+    <?php get_template_part('template-parts/landing-faq'); ?>
 </main>

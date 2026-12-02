@@ -144,4 +144,5 @@ $applicationMessage = match ($status) {
             </details>
         <?php endforeach; ?>
     </section>
+    <?php get_template_part('template-parts/landing-faq'); ?>
 </main>

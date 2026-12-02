@@ -190,6 +190,7 @@ $prefectures = new WP_Query([
         </section>
         <?php wp_reset_postdata(); ?>
     </div>
+    <?php get_template_part('template-parts/landing-faq'); ?>
 </main>
 <?php if (get_stylesheet() === 'kampachi-wordpress-theme') : ?>
 <script src="<?php echo esc_url(get_theme_file_uri('assets/components/footer.js')); ?>"></script>

@@ -289,4 +289,5 @@ wp_parse_str((string) wp_parse_url($landingUrl, PHP_URL_QUERY), $landingParams);
             <?php endif; ?>
         </div>
     </section>
+    <?php get_template_part('template-parts/landing-faq'); ?>
 </main>

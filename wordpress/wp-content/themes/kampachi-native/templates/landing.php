@@ -92,4 +92,5 @@ $landingEditor = match ($collectionType) {
             </section>
         <?php endif; ?>
     <?php endif; ?>
+    <?php get_template_part('template-parts/landing-faq'); ?>
 </main>
