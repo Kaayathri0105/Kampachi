@@ -11,9 +11,11 @@
         placeholder.setAttribute('aria-hidden', 'true');
         let activeVideo;
         let docked;
+        let swipeStart = null;
         let aboveViewport = false;
         let dismissed = false;
 
+        player.style.touchAction = 'pan-y pinch-zoom';
         document.body.append(player);
 
         function move(video, parent, before = null) {
@@ -34,6 +36,7 @@
             placeholder.remove();
             player.hidden = true;
             docked = null;
+            swipeStart = null;
         }
 
         function update() {
@@ -54,11 +57,41 @@
             update();
         }).observe(hero);
 
-        player.querySelector('[data-kc-home-player-close]').addEventListener('click', () => {
+        function dismiss() {
             dismissed = true;
             docked?.pause();
             restore();
-        });
+        }
+
+        player.querySelector('[data-kc-home-player-close]').addEventListener('click', dismiss);
+
+        player.addEventListener('touchstart', (event) => {
+            swipeStart = null;
+            if (!docked || event.target !== docked || event.touches.length !== 1 || document.fullscreenElement) return;
+
+            const touch = event.touches[0];
+            const bounds = player.getBoundingClientRect();
+            // Leave the bottom half available for native playback controls.
+            if (touch.clientY < bounds.top + bounds.height / 2) swipeStart = touch;
+        }, { passive: true });
+
+        player.addEventListener('touchcancel', () => {
+            swipeStart = null;
+        }, { passive: true });
+
+        player.addEventListener('touchend', (event) => {
+            const from = swipeStart;
+            const to = event.changedTouches[0];
+            swipeStart = null;
+            if (!docked || !from || !to || to.identifier !== from.identifier || !event.cancelable) return;
+
+            const dx = to.clientX - from.clientX;
+            const dy = to.clientY - from.clientY;
+            if (dx < 44 || dx < Math.abs(dy) * 1.5) return;
+
+            event.preventDefault();
+            dismiss();
+        }, { passive: false });
 
         return (video) => {
             activeVideo = video;
