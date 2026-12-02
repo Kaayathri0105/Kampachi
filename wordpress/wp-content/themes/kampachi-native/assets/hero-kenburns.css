@@ -463,6 +463,12 @@ html:has(.kc-hero-viewer[open]) {
     cursor: pointer;
 }
 
+@media (hover: none) and (pointer: coarse) {
+    .kc-home-floating-player > [data-kc-home-player-close] {
+        display: none;
+    }
+}
+
 /* Keep native scrollbars hidden even when other styles customise scrollbar parts. */
 body #outlets #outlets-track.outlets-grid--carousel {
     scrollbar-width: none !important;
