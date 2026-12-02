@@ -131,6 +131,10 @@ final class Catering
 
         if ($page instanceof WP_Post && current_user_can('edit_post', $page->ID)) {
             self::render_values_section($page);
+            self::start_dashboard_form($page, 'faq');
+            LandingFaq::renderPanel(LandingFaq::forPost($page->ID), 'kc-catering-section');
+            submit_button('Save FAQ');
+            echo '</form>';
         }
 
         echo '</div>';
@@ -143,7 +147,12 @@ final class Catering
         $order = isset($_GET['ordered']) && is_string($_GET['ordered'])
             ? sanitize_key(wp_unslash($_GET['ordered'])) : '';
 
-        $labels = ['intro' => 'Section 1', 'values' => 'Section 3', 'seo' => 'Catering & Events landing page SEO'];
+        $labels = [
+            'intro' => 'Section 1',
+            'values' => 'Section 3',
+            'seo' => 'Catering & Events landing page SEO',
+            'faq' => 'FAQ',
+        ];
         if (isset($labels[$saved])) {
             $label = $labels[$saved];
             echo '<div class="notice notice-success is-dismissible"><p>' . esc_html($label) . ' saved successfully.</p></div>';
@@ -277,6 +286,8 @@ final class Catering
         } elseif ($section === 'values') {
             check_admin_referer('kampachi_catering_landing', 'kampachi_catering_landing_nonce');
             self::save_landing($page->ID, $page);
+        } elseif ($section === 'faq') {
+            LandingFaq::savePost($page);
         } else {
             wp_die(esc_html__('Invalid catering section.', 'kampachi-cms'), '', ['response' => 400]);
         }

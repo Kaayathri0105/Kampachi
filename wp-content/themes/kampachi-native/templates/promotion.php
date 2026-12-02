@@ -1782,6 +1782,7 @@ $selectedCategory = class_exists(OffersLanding::class) ? OffersLanding::selected
                 </div>
             </section>
         </div>
+        <?php get_template_part('template-parts/landing-faq', null, ['pageId' => $promotionPageId]); ?>
     </main>
 
     <script src="<?php echo esc_url(get_template_directory_uri() . '/assets/components/footer.js'); ?>" data-site-root="./"></script>

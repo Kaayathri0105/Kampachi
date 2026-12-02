@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 return [
     'home' => 'ホーム',
+    'frequently asked questions' => 'よくあるご質問',
     'kampachi home' => 'Kampachi ホーム',
     'offers & events' => '特典・イベント',
     'offers and events' => '特典・イベント',

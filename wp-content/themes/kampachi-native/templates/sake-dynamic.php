@@ -106,4 +106,5 @@ $total = $sakes->post_count;
             <?php wp_reset_postdata(); ?>
         </div>
     </section>
+    <?php get_template_part('template-parts/landing-faq'); ?>
 </main>

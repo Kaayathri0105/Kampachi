@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 use Kampachi\CMS\Awards;
 use Kampachi\CMS\CareersLanding;
+use Kampachi\CMS\LandingFaq;
 use Kampachi\CMS\Press;
 
 if (! defined('ABSPATH')) {
@@ -420,6 +421,7 @@ require_once __DIR__ . '/includes/class-kampachi-shell-settings.php';
 require_once __DIR__ . '/includes/class-kampachi-homepage.php';
 require_once __DIR__ . '/includes/class-kampachi-47in27.php';
 require_once __DIR__ . '/includes/class-kampachi-landings.php';
+require_once __DIR__ . '/includes/class-kampachi-landing-faq.php';
 require_once __DIR__ . '/includes/class-kampachi-collection-landing.php';
 require_once __DIR__ . '/includes/class-kampachi-careers-landing.php';
 require_once __DIR__ . '/includes/class-kampachi-offers-landing.php';
@@ -522,6 +524,7 @@ Kampachi_Shell_Settings::boot();
 Kampachi_Homepage::boot();
 Kampachi_47in27::boot();
 Kampachi_Landings::boot();
+LandingFaq::boot();
 Press::boot();
 Awards::boot();
 \Kampachi\CMS\OffersLanding::boot();

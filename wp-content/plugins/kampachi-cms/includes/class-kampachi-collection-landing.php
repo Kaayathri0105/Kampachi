@@ -219,6 +219,7 @@ abstract class CollectionLanding
             'hero' => static::HERO_TITLE,
             'introduction' => 'Introduction',
             'items' => static::ITEMS_TITLE,
+            'faq' => 'FAQ',
             'seo' => 'SEO & Social Sharing',
         ];
         if (\Kampachi_Translations::post_language($page) !== 'en') {
@@ -240,6 +241,7 @@ abstract class CollectionLanding
         if (\Kampachi_Translations::post_language($page) === 'en') {
             self::renderItems($page->ID);
         }
+        LandingFaq::renderPanel(LandingFaq::forPost($page->ID), id: 'kc-collection-faq');
         self::renderSeo($page);
         echo '<div class="kc-save-bar"><strong>' . esc_html(static::TITLE) . '</strong>';
         echo '<button type="submit" class="button button-primary">Save Landing Page</button></div></form></div>';
@@ -510,6 +512,7 @@ abstract class CollectionLanding
             self::savePageContent($page, $landing);
         }
         static::saveLandingFields($page, $landing);
+        LandingFaq::savePost($page);
         Seo::savePost($page->ID, $page);
 
         $input = $_POST[self::inputName()] ?? null;

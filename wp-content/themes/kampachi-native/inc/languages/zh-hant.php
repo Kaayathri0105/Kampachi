@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 return [
     'home' => '首頁',
+    'frequently asked questions' => '常見問題',
     'kampachi home' => 'Kampachi 首頁',
     'offers & events' => '優惠與活動',
     'offers and events' => '優惠與活動',

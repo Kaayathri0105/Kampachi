@@ -237,4 +237,5 @@ foreach (Catering::hero_media_ids($heroOwnerId) as $mediaId) {
             <?php endif; ?>
         </div>
     </section>
+    <?php get_template_part('template-parts/landing-faq'); ?>
 </main>

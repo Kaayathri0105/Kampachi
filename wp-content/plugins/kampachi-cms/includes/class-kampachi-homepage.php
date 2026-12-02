@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Kampachi\CMS\Content;
+use Kampachi\CMS\LandingFaq;
 use Kampachi\CMS\Outlets;
 use Kampachi\CMS\Seo;
 
@@ -181,6 +182,7 @@ final class Kampachi_Homepage
 
         $localized = get_option(self::option_name($language), []);
         $localized = is_array($localized) ? $localized : [];
+        unset($english['faq']);
         if (in_array($language, ['zh', 'zh-hant', 'ja'], true)) {
             foreach (array_keys($english) as $key) {
                 if (preg_match('/_(title|subtitle|description)$/', $key)) {
@@ -215,7 +217,7 @@ final class Kampachi_Homepage
      * @param callable(list<string>): (list<string>|WP_Error) $translate
      * @return array<string, mixed>|WP_Error
      */
-    public static function prepare_translation(callable $translate): array|WP_Error
+    public static function prepare_translation(callable $translate, string $language): array|WP_Error
     {
         $settings = self::options();
         $strings = [];
@@ -258,6 +260,21 @@ final class Kampachi_Homepage
                     $settings[$key][$index][$field] = wp_kses_post($value);
                 }
             }
+        }
+
+        $current = self::options($language);
+        if (is_array($settings['faq'] ?? null)) {
+            $faq = LandingFaq::translate($settings['faq'], $translate);
+            if (is_wp_error($faq)) {
+                return $faq;
+            }
+
+            if ($faq !== []) {
+                $faq['visible'] = $current['faq']['visible'] ?? $faq['visible'];
+                $settings['faq'] = $faq;
+            }
+        } elseif (is_array($current['faq'] ?? null)) {
+            $settings['faq'] = $current['faq'];
         }
 
         return $settings;
@@ -502,7 +519,7 @@ final class Kampachi_Homepage
         echo '<div class="wrap kc-home-admin">';
         echo '<header class="kc-page-header"><div><p class="kc-eyebrow">KAMPACHI / CONTENT MANAGEMENT</p><h1>Homepage editor</h1></div><a class="button kc-view-site" href="' . esc_url($preview) . '" target="_blank" rel="noopener noreferrer">View website ↗</a></header>';
         Kampachi_Translations::render_tabs($page, admin_url('admin.php?page=kampachi-homepage-module'), true);
-        echo '<nav class="kc-section-nav" aria-label="Homepage sections"><a href="#kc-section-layout"><span>00</span> Layout</a><a href="#kc-section-hero"><span>01</span> Hero</a><a href="#kc-section-introduction"><span>02</span> Introduction</a><a href="#kc-section-promotions"><span>03</span> Offers &amp; Events</a><a href="#kc-section-dishes"><span>04</span> Signature dishes</a><a href="#kc-section-sake"><span>05</span> Artisanal Sake</a><a href="#kc-section-outlets"><span>06</span> Restaurants</a></nav>';
+        echo '<nav class="kc-section-nav" aria-label="Homepage sections"><a href="#kc-section-layout"><span>00</span> Layout</a><a href="#kc-section-hero"><span>01</span> Hero</a><a href="#kc-section-introduction"><span>02</span> Introduction</a><a href="#kc-section-promotions"><span>03</span> Offers &amp; Events</a><a href="#kc-section-dishes"><span>04</span> Signature dishes</a><a href="#kc-section-sake"><span>05</span> Artisanal Sake</a><a href="#kc-section-outlets"><span>06</span> Restaurants</a><a href="#kc-section-faq">FAQ</a></nav>';
         if (($_GET['translation_setup'] ?? '') === 'failed') {
             echo '<div class="notice notice-warning"><p>Homepage saved. Choose a language tab to retry translation setup.</p></div>';
         } elseif (isset($_GET['updated']) && $_GET['updated'] === '1') {
@@ -573,8 +590,9 @@ final class Kampachi_Homepage
         echo '<section id="kc-section-outlets" class="kc-panel"><h2><span class="kc-section-number">06</span> Restaurants <small>From Outlets</small></h2>';
         self::section_text($settings, 'outlets_title', 'Title');
         self::section_text($settings, 'outlets_description', 'Description', 5);
-        echo '<p>Every published Outlet post appears automatically at the bottom of the homepage, in the outlet order. Unpublished outlets are excluded.</p>';
+        echo '<p>Every published Outlet post appears automatically in outlet order.</p>';
         echo '</section>';
+        LandingFaq::renderPanel($settings['faq'] ?? []);
         echo '<div class="kc-save-bar"><span><strong>Homepage settings</strong></span><button type="submit" class="button button-primary button-large">Save homepage changes</button></div>';
         echo '</form>';
         self::templates();
@@ -757,6 +775,10 @@ final class Kampachi_Homepage
         $language = $page !== null ? Kampachi_Translations::post_language($page) : 'en';
         $previous = self::options($language);
         $clean = ['format' => []];
+        $faq = LandingFaq::submission() ?? $previous['faq'] ?? null;
+        if (is_array($faq)) {
+            $clean['faq'] = $faq;
+        }
         foreach (['intro', 'offers', 'dishes', 'sake', 'outlets'] as $section) {
             $subtitle = $section . '_subtitle';
             $clean[$subtitle] = self::sanitize_rich($previous[$subtitle] ?? '');

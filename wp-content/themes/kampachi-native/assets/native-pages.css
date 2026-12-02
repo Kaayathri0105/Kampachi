@@ -23,6 +23,49 @@ body:not(.home){background:var(--kc-paper)!important;color:var(--kc-ink)}
 .kc-section-heading{margin:0 auto 48px;text-align:center;max-width:760px}
 .kc-section-heading h2{font-weight:400;font-size:clamp(25px,3vw,36px);color:#241e1b;margin:12px 0 16px}
 .kc-section-heading p{font-size:15px;color:#71645c;line-height:1.85}
+
+.kc-landing-faq {
+    padding: clamp(48px, 7vw, 96px) clamp(20px, 4vw, 40px);
+    background: var(--kc-paper);
+    color: var(--kc-ink);
+}
+
+.kc-landing-faq h2 {
+    margin: 0 0 clamp(24px, 4vw, 40px);
+    color: inherit;
+    text-align: center;
+}
+
+.kc-landing-faq details {
+    border-top: 1px solid #cdb8a4;
+}
+
+.kc-landing-faq details:last-child {
+    border-bottom: 1px solid #cdb8a4;
+}
+
+.kc-landing-faq summary {
+    min-height: 44px;
+    padding: 16px 0;
+    color: inherit;
+    cursor: pointer;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.kc-landing-faq summary:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.kc-landing-faq details p {
+    margin: 0 0 20px;
+    color: inherit;
+    line-height: 1.75;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
 .kc-module-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px}
 .kc-module-card{display:flex;flex-direction:column;background:transparent;min-width:0}
 .kc-module-card-image{position:relative;display:block;overflow:hidden;aspect-ratio:4/3;background:#e5dbd1;text-decoration:none}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 return [
     'home' => '首页',
+    'frequently asked questions' => '常见问题',
     'kampachi home' => 'Kampachi 首页',
     'offers & events' => '优惠与活动',
     'offers and events' => '优惠与活动',

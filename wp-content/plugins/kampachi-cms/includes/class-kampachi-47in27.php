@@ -7,6 +7,7 @@
 
 declare(strict_types=1);
 
+use Kampachi\CMS\LandingFaq;
 use Kampachi\CMS\Outlets;
 
 if (! defined('ABSPATH')) {
@@ -153,6 +154,7 @@ final class Kampachi_47in27
         }
 
         $config = self::options();
+        $page = Kampachi_Landings::page('47in27');
         $outlets = Outlets::publishedLocations();
         $prefectures = get_posts(['post_type' => 'kc_prefecture', 'post_status' => 'publish', 'numberposts' => -1, 'orderby' => 'title', 'order' => 'ASC']);
         $selectedOutlets = Outlets::locationIds($config['campaign_outlets']);
@@ -213,6 +215,14 @@ final class Kampachi_47in27
             self::rich($key, $label, (string) $config[$key]);
         }
         echo '<a class="button" href="' . esc_url(admin_url('edit.php?post_type=kc_prefecture')) . '">Manage prefecture posts</a></section>';
+        if ($page !== null && current_user_can('edit_post', $page->ID)) {
+            LandingFaq::renderPanel(LandingFaq::forPost($page->ID), 'kc47-panel');
+            $editUrl = get_edit_post_link($page->ID, 'raw');
+            if ($editUrl !== null) {
+                echo '<p><a href="' . esc_url($editUrl) . '">'
+                    . esc_html__('Manage language versions of the FAQ', 'kampachi-cms') . '</a></p>';
+            }
+        }
         submit_button('Save 47in27 Landing Page');
         echo '</form><template id="kc47-slide-template">';
         self::slide(999999, []);
@@ -285,6 +295,10 @@ final class Kampachi_47in27
         }
 
         update_option(self::OPTION, $clean, false);
+        $page = Kampachi_Landings::page('47in27');
+        if ($page !== null) {
+            LandingFaq::savePost($page);
+        }
         wp_safe_redirect(admin_url('admin.php?page=kampachi-47in27-editor&updated=1'));
         exit;
     }
