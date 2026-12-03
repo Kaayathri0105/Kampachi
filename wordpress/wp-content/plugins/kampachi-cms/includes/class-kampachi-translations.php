@@ -56,6 +56,7 @@ final class Kampachi_Translations
         add_filter('language_attributes', [self::class, 'html_language']);
         add_action('wp_head', [self::class, 'hreflang'], 5);
         add_action('pre_get_posts', [self::class, 'filter_archives']);
+        add_filter('wp_sitemaps_posts_query_args', [self::class, 'include_translations_in_sitemap']);
         add_action('parse_request', [self::class, 'route_homepage']);
         add_filter('page_link', [self::class, 'homepage_permalink'], 10, 3);
         add_action('template_redirect', [self::class, 'redirect_homepage_alias'], 9);
@@ -176,6 +177,14 @@ final class Kampachi_Translations
         }
         $metaQuery[] = ['key' => '_kc_translation_of', 'compare' => 'NOT EXISTS'];
         $query->set('meta_query', $metaQuery);
+    }
+
+    /** @param array<string, mixed> $args @return array<string, mixed> */
+    public static function include_translations_in_sitemap(array $args): array
+    {
+        $args['kc_include_translations'] = true;
+
+        return $args;
     }
 
     public static function metabox(string $postType, WP_Post $post): void
