@@ -57,52 +57,97 @@ final class Kampachi_Translations
         add_action('wp_head', [self::class, 'hreflang'], 5);
         add_action('pre_get_posts', [self::class, 'filter_archives']);
         add_filter('wp_sitemaps_posts_query_args', [self::class, 'include_translations_in_sitemap']);
-        add_action('parse_request', [self::class, 'route_homepage']);
-        add_filter('page_link', [self::class, 'homepage_permalink'], 10, 3);
-        add_action('template_redirect', [self::class, 'redirect_homepage_alias'], 9);
+        add_action('parse_request', [self::class, 'route_translation'], 20);
+        add_filter('page_link', [self::class, 'translation_permalink'], 20, 3);
+        add_filter('post_type_link', [self::class, 'translation_permalink'], 20, 4);
+        add_action('template_redirect', [self::class, 'redirect_translation_alias'], 9);
     }
 
-    public static function route_homepage(WP $request): void
+    public static function route_translation(WP $request): void
     {
-        if (! str_starts_with($request->request, 'home/')) {
+        if (get_option('permalink_structure') === '') {
             return;
         }
-
-        $language = substr($request->request, strlen('home/'));
+        $segments = explode('/', trim($request->request, '/'));
+        $language = array_pop($segments);
         if ($language === 'en' || ! isset(Kampachi_Master_Settings::languages()[$language])) {
             return;
         }
 
-        $homepage = Kampachi_Homepage::master_page();
-        $id = $homepage === null ? 0 : self::translated_post_id($homepage->ID, $language);
-        $post = $id > 0 ? get_post($id) : null;
-        if (! $post instanceof WP_Post || $post->post_type !== 'page' || $post->post_status !== 'publish') {
+        $source = self::source_at_path(implode('/', $segments));
+        if ($source === null) {
+            return;
+        }
+
+        $id = self::translated_post_id($source->ID, $language, true);
+        $translation = $id > 0 ? get_post($id) : null;
+        if (! $translation instanceof WP_Post || $translation->post_type !== $source->post_type) {
             $request->query_vars = ['error' => '404'];
             add_filter('do_redirect_guess_404_permalink', '__return_false');
             return;
         }
 
-        $request->query_vars = ['page_id' => $id];
+        $args = array_intersect_key($request->query_vars, array_flip(['preview', 'page', 'cpage']));
+        $request->query_vars = $args + ($source->post_type === 'page'
+            ? ['page_id' => $id]
+            : ['p' => $id, 'post_type' => $source->post_type]);
     }
 
-    public static function homepage_permalink(string $url, int $postId, bool $sample): string
+    private static function source_at_path(string $path): ?WP_Post
     {
-        if ($sample || get_option('permalink_structure') === '' || get_post_status($postId) !== 'publish') {
+        if ($path === '' || $path === 'home') {
+            $source = Kampachi_Homepage::master_page();
+        } else {
+            $slug = $path === Kampachi_Landings::OFFERS_PATH ? Kampachi_Landings::OFFERS_SLUG : $path;
+            $source = str_contains($slug, '/') ? null : Kampachi_Landings::page($slug);
+            if ($source === null) {
+                $id = url_to_postid(home_url('/' . $path . '/'));
+                $source = $id > 0 ? get_post($id) : null;
+            }
+        }
+
+        return $source instanceof WP_Post && $source->post_status === 'publish' && self::is_source($source)
+            ? $source
+            : null;
+    }
+
+    public static function translation_permalink(
+        string $url,
+        int|WP_Post $post,
+        bool $leaveName,
+        bool $sample = false
+    ): string {
+        if ($leaveName || $sample || get_option('permalink_structure') === '') {
+            return $url;
+        }
+        $post = get_post($post);
+        if (! $post instanceof WP_Post || $post->post_status !== 'publish') {
             return $url;
         }
 
-        $sourceId = absint(get_post_meta($postId, '_kc_translation_of', true));
-        $language = (string) get_post_meta($postId, '_kc_language', true);
-        if ($sourceId === 0 || $language === 'en' || ! isset(Kampachi_Master_Settings::languages()[$language])
-            || $sourceId !== Kampachi_Homepage::master_page()?->ID
+        $sourceId = absint(get_post_meta($post->ID, '_kc_translation_of', true));
+        $language = (string) get_post_meta($post->ID, '_kc_language', true);
+        if ($sourceId === 0 || $language === 'en' || ! isset(Kampachi_Master_Settings::languages()[$language])) {
+            return $url;
+        }
+        $source = get_post($sourceId);
+        if (! $source instanceof WP_Post || $source->post_type !== $post->post_type
+            || $source->post_status !== 'publish' || ! self::is_source($source)
         ) {
             return $url;
         }
 
-        return home_url(user_trailingslashit('/home/' . $language, 'page'));
+        $sourceUrl = $sourceId === Kampachi_Homepage::master_page()?->ID ? home_url('/') : get_permalink($source);
+        if (! is_string($sourceUrl) || $sourceUrl === '' || wp_parse_url($sourceUrl, PHP_URL_QUERY) !== null) {
+            return $url;
+        }
+
+        $type = $post->post_type === 'page' ? 'page' : 'single';
+
+        return user_trailingslashit(untrailingslashit($sourceUrl) . '/' . $language, $type);
     }
 
-    public static function redirect_homepage_alias(): void
+    public static function redirect_translation_alias(): void
     {
         global $wp;
 
@@ -114,8 +159,11 @@ final class Kampachi_Translations
         $target = '';
         if (in_array($path, ['home', 'home/en'], true)) {
             $target = home_url('/');
-        } elseif (is_page() && $path === get_page_uri(get_queried_object_id())) {
-            $target = self::homepage_permalink('', get_queried_object_id(), false);
+        } elseif (is_singular()) {
+            $post = get_queried_object();
+            if ($post instanceof WP_Post && in_array($post->post_type, self::TYPES, true)) {
+                $target = self::translation_permalink('', $post, false);
+            }
         }
 
         if ($target === '' || untrailingslashit($target) === untrailingslashit(home_url('/' . $path))) {
@@ -394,11 +442,11 @@ final class Kampachi_Translations
             && in_array((string) get_post_meta($post->ID, '_kc_language', true), ['', 'en'], true);
     }
 
-    public static function translated_post_id(int $masterId, string $lang): int
+    public static function translated_post_id(int $masterId, string $lang, bool $publishedOnly = false): int
     {
         $found = get_posts([
             'post_type' => self::TYPES,
-            'post_status' => ['publish', 'draft', 'pending', 'private', 'future'],
+            'post_status' => $publishedOnly ? 'publish' : ['publish', 'draft', 'pending', 'private', 'future'],
             'numberposts' => 1,
             'fields' => 'ids',
             'meta_query' => [
@@ -431,7 +479,7 @@ final class Kampachi_Translations
             if ($master <= 0) {
                 continue;
             }
-            $id = $code === 'en' ? $master : self::translated_post_id($master, $code);
+            $id = $code === 'en' ? $master : self::translated_post_id($master, $code, true);
             if ($id <= 0 || get_post_status($id) !== 'publish') {
                 continue;
             }
