@@ -31,21 +31,6 @@ final class Kampachi_Landings
 
     private const DETAIL_REWRITE_VERSION = 'kampachi_detail_rewrites_v1';
 
-    private const LEGACY_STATIC_PATHS = [
-        'index.html' => '/',
-        'aboutus.html' => '/#about',
-        'promotions.html' => '/' . self::OFFERS_PATH . '/',
-        'promotions' => '/' . self::OFFERS_PATH . '/',
-        'locations.html' => '/outlets/',
-        'locations' => '/outlets/',
-        'catering.html' => '/' . self::CATERING_PATH . '/',
-        'press.html' => '/' . Press::PAGE_SLUG . '/',
-        'careers.html' => '/careers/',
-        'contactus.html' => '/contact-us/',
-        'contactus' => '/contact-us/',
-        'privacypolicy.html' => '/privacy-policy/',
-    ];
-
     private const LEGACY_DETAIL_PATHS = [
         'sake-collection' => self::SAKE_PATH,
         'private-events' => self::CATERING_PATH,
@@ -164,12 +149,9 @@ final class Kampachi_Landings
 
         [$prefix, $suffix] = array_pad(explode('/', $wp->request, 2), 2, '');
         $path = self::LEGACY_DETAIL_PATHS[$prefix] ?? '';
-        $staticPath = self::LEGACY_STATIC_PATHS[$wp->request] ?? null;
-        $target = match (true) {
-            $staticPath !== null => home_url($staticPath),
-            $path !== '' => home_url(user_trailingslashit('/' . $path . ($suffix !== '' ? '/' . $suffix : ''), 'single')),
-            default => self::legacy_offers_destination($wp->request),
-        };
+        $target = $path !== ''
+            ? home_url(user_trailingslashit('/' . $path . ($suffix !== '' ? '/' . $suffix : ''), 'single'))
+            : self::legacy_offers_destination($wp->request);
         if ($target === '' || untrailingslashit($target) === home_url('/' . $wp->request)) {
             return;
         }
