@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Kampachi\CMS;
 
+use WP;
 use WP_Post;
+use WP_Sitemaps_Posts;
 
 if (! defined('ABSPATH')) {
     exit;
@@ -20,6 +22,8 @@ final class Seo
     private const DESCRIPTION_KEY = '_kampachi_seo_description';
 
     private const HOMEPAGE_OPTION = 'kampachi_homepage_seo';
+
+    private const SITEMAP_URL_LIMIT = 50000;
 
     private const FIELDS = ['title' => self::TITLE_KEY, 'description' => self::DESCRIPTION_KEY];
 
@@ -45,6 +49,8 @@ final class Seo
         add_action('add_meta_boxes', [self::class, 'registerBoxes']);
         add_action('save_post', [self::class, 'savePost'], 30, 2);
         add_action('wp_head', [self::class, 'renderDescription'], 5);
+        add_action('template_redirect', [self::class, 'renderSitemap'], 0);
+        add_filter('robots_txt', [self::class, 'sitemapRobots'], 10, 2);
         add_filter('pre_get_document_title', [self::class, 'filterDocumentTitle'], 99);
 
         foreach (['wpseo_title', 'rank_math/frontend/title', 'aioseo_title'] as $filter) {
@@ -54,6 +60,57 @@ final class Seo
         foreach (['wpseo_metadesc', 'rank_math/frontend/description', 'aioseo_description'] as $filter) {
             add_filter($filter, [self::class, 'filterDescription'], 99);
         }
+    }
+
+    public static function renderSitemap(): void
+    {
+        global $wp;
+
+        if (! $wp instanceof WP || $wp->request !== 'sitemap.xml' || ! class_exists(\SimpleXMLElement::class)) {
+            return;
+        }
+
+        $server = wp_sitemaps_get_server();
+        $provider = $server->registry->get_provider('posts');
+        if (! $server->sitemaps_enabled() || ! $provider instanceof WP_Sitemaps_Posts) {
+            return;
+        }
+
+        $entries = [];
+        foreach (array_keys($provider->get_object_subtypes()) as $type) {
+            $pages = $provider->get_max_num_pages($type);
+            for ($page = 1; $page <= $pages; $page++) {
+                foreach ($provider->get_url_list($page, $type) as $entry) {
+                    $entries[$entry['loc']] = $entry;
+                    if (count($entries) > self::SITEMAP_URL_LIMIT) {
+                        return;
+                    }
+                }
+            }
+        }
+
+        $xml = $server->renderer->get_sitemap_xml(array_values($entries));
+        if (! is_string($xml) || strlen($xml) > 50 * MB_IN_BYTES) {
+            return;
+        }
+
+        status_header(200);
+        header('Content-Type: application/xml; charset=UTF-8');
+        echo $xml; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by WordPress's sitemap renderer.
+        exit;
+    }
+
+    public static function sitemapRobots(string $output, bool $isPublic): string
+    {
+        if (! $isPublic) {
+            return $output;
+        }
+
+        return str_replace(
+            'Sitemap: ' . esc_url(wp_sitemaps_get_server()->index->get_index_url()),
+            'Sitemap: ' . esc_url(home_url('/sitemap.xml')),
+            $output
+        );
     }
 
     public static function registerBoxes(): void
