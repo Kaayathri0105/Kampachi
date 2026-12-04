@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 use Kampachi\CMS\Awards;
 use Kampachi\CMS\LandingFaq;
+use Kampachi\CMS\PostLanguageList;
 use Kampachi\CMS\Press;
 
 if (! defined('ABSPATH')) {
     exit;
 }
+
+require_once __DIR__ . '/class-kampachi-post-language-list.php';
 
 /**
  * Optional English-master translation provisioning for public CMS posts.
@@ -46,6 +49,7 @@ final class Kampachi_Translations
 
     public static function boot(): void
     {
+        PostLanguageList::boot(['post', ...self::TYPES]);
         add_action('add_meta_boxes', [self::class, 'metabox'], 10, 2);
         add_action('edit_form_top', [self::class, 'render_editor_tabs']);
         add_action('wp_after_insert_post', [self::class, 'on_save'], 999, 2);
